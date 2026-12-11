@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Karakter</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tooltip.css">
+  <link rel="stylesheet" href="character.css?v=0872">
+  <link rel="stylesheet" href="progress.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page wide">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow" id="cManager">Karakter</div>
+        <h1 id="cTitle">Karakter</h1>
+        <p id="cSub" class="muted">Yükleniyor…</p>
+      </div>
+      <div class="cp-actions">
+        <button class="btn" id="btnRecToggle" type="button" title="Bu karakterde yaptığınız yürüyüş, NPC, diyalog, gate ve dükkan işlemlerini dinamik şablona kaydedin">● Kayıt Başlat</button>
+        <button class="btn btn-primary" id="btnRecSave" type="button" hidden>Şablona Aktar (<span id="recCount">0</span>)</button>
+        <a class="btn" id="cProgress" href="#">İlerleme</a><a class="btn" id="cMarket" href="#">Pazarlar</a><a class="btn" href="/live.html">← Karakter tablosu</a>
+      </div>
+    </div>
+
+    <div class="cp-layout">
+      <!-- Sol: karakter, hedef, hareket -->
+      <div class="cp-col">
+        <section class="cp-window">
+          <div class="cp-title">Karakter</div>
+          <div class="cp-body">
+            <div class="cp-ident" id="cIdent"></div>
+            <div class="cp-bar hp"><span id="hpFill"></span><em id="hpText"></em></div>
+            <div class="cp-bar mp"><span id="mpFill"></span><em id="mpText"></em></div>
+            <div class="cp-bar exp"><span id="expFill"></span><em id="expText"></em></div>
+            <div class="cp-kv" id="cState"></div>
+            <div class="cp-buffs" id="cBuffs"></div>
+            <div class="cp-training" id="cTraining" hidden></div>
+            <div class="cp-actions"><button class="cp-btn" data-act="player.town">Town</button>
+              <button class="cp-btn" data-act="player.sit" id="btnSit">Otur</button>
+              <button class="cp-btn" data-act="player.respawn" id="btnRespawn" hidden>Yeniden doğ</button></div>
+            <div class="cp-actions" id="bindBox" hidden><button class="cp-btn" data-bind="character" title="Oyun hesabının kayıtlı karakteri bu karakter olur">Karakteri hesaba eşleştir</button>
+              <button class="cp-btn" data-bind="server" title="Oyun hesabının kayıtlı sunucu / kanalı bağlanılan sunucu olur">Sunucuyu hesaba eşleştir</button></div>
+          </div>
+        </section>
+
+        <section class="cp-window">
+          <div class="cp-title">Hedef</div>
+          <div class="cp-body">
+            <div id="tName" class="cp-target-name">Hedef yok</div>
+            <div class="cp-bar hp"><span id="tFill"></span><em id="tText"></em></div>
+            <div class="cp-actions">
+              <button class="cp-btn" data-act="attack.basic">Normal vuruş</button>
+              <button class="cp-btn" data-act="target.clear">Hedefi bırak</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="cp-window">
+          <div class="cp-title">Hareket</div>
+          <div class="cp-body">
+            <div class="cp-row">
+              <label class="cp-field">X <input id="mX" type="number" step="0.1"></label>
+              <label class="cp-field">Z <input id="mZ" type="number" step="0.1"></label>
+            </div>
+            <div class="cp-actions">
+              <button class="cp-btn primary" id="btnMove">Git</button>
+              <button class="cp-btn" id="btnStop">Dur</button>
+              <button class="cp-btn" data-act="player.town">Town</button>
+            </div>
+            <div class="muted small" id="mInfo"></div>
+            <div class="cp-subtitle">Gate / ışınlanma</div>
+            <div id="gateBox"></div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Orta: harita, eşyalar, çevre, parti, sohbet -->
+      <div class="cp-col">
+        <section class="cp-window">
+          <div class="cp-title">Harita <span id="mapName" class="cp-status"></span></div>
+          <div class="cp-body">
+            <div class="cp-map" id="mapBox"></div>
+            <div class="muted small">Tıkla: seç / hedef al · Çift tıkla: oraya yürü · Sağ tık: NPC ile konuş, oyuncu menüsü · Sağ tuşla sürükle: kaydır · Ctrl + sürükle: farm alanı · Tekerlek: yakınlaştır</div>
+          </div>
+        </section>
+
+        <section class="cp-window">
+          <div class="cp-title">Eşyalar <span id="npcStatus" class="cp-status"></span></div>
+          <div class="cp-body">
+            <div class="cp-tabs" id="itemTabs">
+              <button data-tab="bag" class="active">Envanter</button>
+              <button data-tab="bank">Banka</button>
+              <button data-tab="vip">VIP Depo</button>
+              <button data-tab="shop">Dükkan</button>
+            </div>
+            <div id="itemBody" class="cp-items"></div>
+            <div class="muted small">Sürükle-bırak: taşı, giy / çıkar, bankaya / VIP'e koy, dükkana sat. Eşyaya tıklayınca işlem menüsü açılır.</div>
+          </div>
+        </section>
+
+        <section class="cp-window">
+          <div class="cp-title">Çevre</div>
+          <div class="cp-body">
+            <div class="cp-tabs" id="nearTabs">
+              <button data-tab="monsters" class="active">Yaratık <span class="cp-count" data-count="monsters"></span></button>
+              <button data-tab="npcs">NPC <span class="cp-count" data-count="npcs"></span></button>
+              <button data-tab="users">Oyuncu <span class="cp-count" data-count="users"></span></button>
+            </div>
+            <div class="cp-list" id="nearList"></div>
+          </div>
+        </section>
+
+        <section class="cp-window">
+          <div class="cp-title">Parti</div>
+          <div class="cp-body">
+            <div id="partyList" class="cp-party"></div>
+            <div id="partyInvite" class="cp-invite" hidden></div>
+            <div class="cp-row">
+              <input id="partyName" placeholder="Karakter adı">
+              <button class="cp-btn" id="btnInvite">Davet et</button>
+              <button class="cp-btn" id="btnLeave">Ayrıl</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="cp-window">
+          <div class="cp-title">Sohbet</div>
+          <div class="cp-body">
+            <div class="cp-chat" id="chatLog"></div>
+            <div class="cp-row">
+              <select id="chatChannel">
+                <option value="1">Genel</option>
+                <option value="3">Parti</option>
+                <option value="5">Bağır</option>
+                <option value="6">Klan</option>
+                <option value="pm">Özel</option>
+              </select>
+              <input id="chatTo" placeholder="Kime" hidden>
+              <input id="chatText" placeholder="Mesaj" maxlength="200">
+              <button class="cp-btn" id="btnChat">Gönder</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sağ: otomasyon -->
+      <div class="cp-col wide">
+        <section class="cp-window">
+          <div class="cp-title">Otomasyon <span id="aStatus" class="cp-status"></span></div>
+          <div class="cp-body">
+            <div class="cp-actions">
+              <button class="cp-btn cp-toggle" id="btnActive" title="İksir, kendine / parti skill'i, iyileştirme, cure, dinlenme, lider takibi, oto kutu">Pasif</button>
+              <button class="cp-btn cp-toggle" id="btnBot" title="Bot yalnız saldırıdır: hedef seçme, yaklaşma, atak skill'leri, farm alanı. Durdurunca hizmet gezisi de durur; Aktif işler sürer">Bot: durdu</button>
+              <span class="muted small" id="tripStatus"></span>
+            </div>
+            <div class="cp-tabs" id="setTabs">
+              <button data-tab="assistant" class="active">Savaş</button>
+              <button data-tab="loot">Loot</button>
+              <button data-tab="services">Hizmetler</button>
+              <button data-tab="requests">İstekler</button>
+              <button data-tab="chat">Sohbet</button>
+              <button data-tab="tools">Araçlar</button>
+            </div>
+            <div id="setBody" class="cp-settings"></div>
+            <div class="cp-actions end">
+              <span id="saveInfo" class="muted small"></span>
+              <button class="cp-btn primary" id="btnSave">Kaydet ve uygula</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+  <!-- NPC / görev penceresi (Manager 0x55 / 64 akışı; metinler Data.db'den) -->
+  <div class="cp-dialog" id="npcDialog" hidden></div>
+  <!-- Gate penceresi: tıklanan gate'in yanında açılır (warp hedefleri) -->
+  <div class="cp-gate-pop" id="gatePop" hidden role="dialog" aria-label="Gate"></div>
+
+  <script src="common.js"></script>
+  <script src="ui-socket.js"></script>
+  <script src="tooltip.js"></script>
+  <script src="item-windows.js"></script>
+  <script src="map-view.js?v=0872"></script>
+  <script src="character.js?v=0872"></script>
+</body>
+</html>

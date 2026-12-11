@@ -1,0 +1,103 @@
+{
+  "renderPolicy": "Orthographic terrain/OPD; water uses source diffuse RGB as static map material; no perspective reflection/HDR",
+  "format": "KOWebMap",
+  "version": 1,
+  "zoneId": 950,
+  "name": "dungeon_b3th2015",
+  "bounds": {
+    "minX": 0,
+    "minZ": 0,
+    "maxX": 512.0,
+    "maxZ": 512.0
+  },
+  "coordinates": {
+    "up": "Y",
+    "units": "metres",
+    "imageLeft": "minX",
+    "imageTop": "maxZ"
+  },
+  "image": {
+    "width": 2048,
+    "height": 2048,
+    "full": "950.png",
+    "tileSize": 1024,
+    "maxLevel": 1,
+    "tiles": "tiles/{level}/{x}_{y}.png",
+    "quality": "compact",
+    "pixelRatioToOriginal": 0.015625
+  },
+  "navigation": {
+    "file": "navigation.bin",
+    "sha256": "2e39b38876f2c8aa0a744fa2e97b93fc4f7497c4127b30617919c17b619c1926",
+    "overlay": "navigation.png",
+    "cell": 2.0,
+    "radius": 0.44999998807907104,
+    "height": 1.7999999523162842,
+    "step": 0.3499999940395355,
+    "slope": 45.0,
+    "nodes": 65568,
+    "edges": 589056,
+    "algorithm": "A*; shortest 3D distance on baked 8-neighbour layered graph; no unsafe smoothing",
+    "endpointSnapMax": 3
+  },
+  "collision": {
+    "file": "collision.obj",
+    "triangles": 6181,
+    "sources": [
+      {
+        "role": "terrain",
+        "path": "D:\\StudyProject\\Zones\\dungeon_b3th2015.gtd",
+        "sha256": "870fb18201bc990e96bf177cba5f680876d71618191114df380102a7de4a0775"
+      },
+      {
+        "role": "OPD aggregate collision",
+        "path": "D:\\StudyProject\\Zones\\dungeon_b3th2015.opd",
+        "sha256": "535252f1d95af97c101fb28189d057c25236f6b1181b8499a752ff606f681cd5",
+        "firstTriangle": 0,
+        "triangles": 5619
+      },
+      {
+        "role": "OPDEXT conservative collision union",
+        "path": "D:\\StudyProject\\Zones\\dungeon_b3th2015.opdext",
+        "sha256": "a7e1a6b3ed00acaf6b68787c2ca6defec20f28fb14f0cfd231516e67fe923f25",
+        "firstTriangle": 5619,
+        "triangles": 562
+      }
+    ]
+  },
+  "policy": {
+    "OPDEXT": "Conservative union; extension/climb game rules are not inferred",
+    "water": "Geometric collision only; swimming/zone event permissions not inferred",
+    "layers": "Terrain and slope-valid collision surfaces; XZ selects lowest surface by default. Optional Y selects a deck.",
+    "dynamic": "Static snapshot; moving actors and runtime gates require a new bake",
+    "sourceEdit": "Aggregate collision is independent of visual object edits; rebake does not invent ownership"
+  },
+  "previewLoad": "DX11 / hardware / 2627 sprite pass | 145121 vertex / 101901 triangle | N3PP zone: 950 | Sky: 2.000000h\r\nKaynak bulunamadi: object/obj_ch2_rock08_rock.n3pmesh\r\nKaynak bulunamadi: object/obj_ch2_rock07_rock.n3pmesh\r\nKaynak bulunamadi: object/marse_obj_marse_070807_treasure_gold.n3pmesh\r\nKaynak bulunamadi: object/marse_obj_marse_070807_treasure_gold.n3pmesh\r\nMini harita: Zones/dungeon_b2th.dxt • Kaynak bulunamadı\r\nBayraklar: Later • Kaynak bulunamadı",
+  "bakeProvenance": {
+    "studioSHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "zonesTableSHA256": "af04fca96fda6eb82517ed6c3d6b51d9bb16d07abbbac0a43669d8189b12f19d",
+    "pixels": 16384,
+    "renderedFromScene": true,
+    "packagedBySHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "renderSourceZoneId": 950
+  },
+  "imageCompaction": {
+    "mode": "WIC reuse existing baked pyramid",
+    "sourcePixels": 16384,
+    "effectivePixels": 2048,
+    "requestedPixels": 2048,
+    "sceneRendered": false,
+    "navigationRebuilt": false,
+    "previousImage": {
+      "width": 16384,
+      "height": 16384,
+      "full": "950.png",
+      "tileSize": 1024,
+      "maxLevel": 4,
+      "tiles": "tiles/{level}/{x}_{y}.png"
+    },
+    "sourceImageSHA256": "f86536440c4fa4b6f69dbb164052290073a327d70ff37086a1f62788f5fa9bbf",
+    "imageGroup": "f86536440c4fa4b6f69d-2048",
+    "producerKey": "950"
+  }
+}

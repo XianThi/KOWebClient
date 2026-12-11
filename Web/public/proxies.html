@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Proxyler</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Ağ</div>
+        <h1>Proxyler <span id="proxySummary" class="muted small"></span></h1>
+        <p>Üyeler proxy seçerek bağlandığında bilgiler (şifre dahil) sunucu tarafından Manager'a iletilir; üyeler adres ve şifreyi görmez.</p>
+      </div>
+      <div class="inline-form wrap">
+        <button id="btnInstallWarp" class="btn" type="button" hidden>WARP Kur</button>
+        <button id="btnNewWarp" class="btn" type="button">+ Cloudflare WARP</button>
+        <button id="btnTestAll" class="btn" type="button">Tümünü test et</button>
+        <button id="btnImport" class="btn" type="button">Toplu ekle</button>
+        <button id="btnNewProxy" class="btn btn-primary" type="button">Yeni proxy</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="filters">
+        <label class="field wide">Ara <input id="proxySearch" placeholder="Ad, adres, kullanıcı"></label>
+        <label class="field">Durum
+          <select id="proxyFilter">
+            <option value="">Tümü</option>
+            <option value="enabled">Aktif</option>
+            <option value="disabled">Pasif</option>
+            <option value="ok">Test başarılı</option>
+            <option value="fail">Test başarısız</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="card" style="padding:0">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Ad</th>
+              <th>Tip</th>
+              <th>Adres</th>
+              <th>Kullanıcı</th>
+              <th class="num">Kullanım</th>
+              <th class="num">Karakter</th>
+              <th>Durum</th>
+              <th>Son test</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="proxyRows"></tbody>
+        </table>
+      </div>
+    </div>
+    <p class="hint">"Kullanım" şu an bu proxy ile oyunda olan karakter sayısıdır; "Karakter" bu proxy'nin varsayılan olarak atandığı karakter sayısıdır.</p>
+  </main>
+
+  <template id="proxyFormTpl">
+    <label class="field">Ad <input name="name" maxlength="64" placeholder="Boş bırakılırsa otomatik adlandırılır"></label>
+    <div class="row-3">
+      <label class="field">Tip
+        <select name="type">
+          <option value="socks5">SOCKS5</option>
+          <option value="socks4">SOCKS4 / 4a</option>
+          <option value="http">HTTP</option>
+          <option value="warp">Cloudflare WARP</option>
+        </select>
+      </label>
+      <label class="field" data-standard-fields>Host <input name="host" required maxlength="255"></label>
+      <label class="field" data-standard-fields>Port <input name="port" type="number" min="1" max="65535" required></label>
+      <label class="field" data-warp-fields hidden>Protokol
+        <select name="warpMode">
+          <option value="http2">MASQUE HTTP/2 (Önerilen · TCP+TLS)</option>
+          <option value="http3">MASQUE HTTP/3 (QUIC/UDP)</option>
+          <option value="l4">MASQUE L4-HTTP (Saf TCP · UDP)</option>
+        </select>
+      </label>
+      <label class="field" data-warp-fields hidden>Yerel Port <input name="warpPort" type="number" min="0" max="65535" placeholder="Boş = otomatik (41000+)"></label>
+    </div>
+    <div class="row-2" data-standard-fields>
+      <label class="field">Kullanıcı adı <input name="username" autocomplete="off"></label>
+      <label class="field">Şifre <input name="password" type="password" autocomplete="new-password"></label>
+    </div>
+    <label class="check" data-clear-password data-standard-fields><input name="clearPassword" type="checkbox"> Kayıtlı şifreyi sil</label>
+    <div class="hint" data-standard-fields>SOCKS4'te şifre kullanılmaz; kullanıcı adı varsa USERID olarak gönderilir. Hedef IP değilse SOCKS4a kullanılır.</div>
+    <div data-warp-fields hidden>
+      <div class="row-2">
+        <label class="field">Çıkış IP Modu
+          <select name="warpIpMode">
+            <option value="ipv6">Benzersiz IPv6 (Her tünel farklı IP · WSS/Cloudflare sunucular)</option>
+            <option value="dual">Çift Yığın (IPv4 + IPv6 · Paylaşımlı IPv4)</option>
+            <option value="ipv4">Yalnızca IPv4 (Paylaşımlı IPv4)</option>
+          </select>
+        </label>
+        <label class="field">MASQUE Portu <input name="warpConnectPort" type="number" min="1" max="65535" placeholder="443"></label>
+      </div>
+      <div class="hint">Genel sunucu internet trafiğini etkilemez; yalnızca bu proxy'ye atanan karakterler için <code>127.0.0.1</code> üzerinde izole yerel HTTP CONNECT tüneli açılır. <strong>Benzersiz IPv6</strong> modunda her WARP kaydı farklı bir genel IPv6 adresi alır ve <em>IP Yenile</em> ile yeni IPv6 atanır.</div>
+    </div>
+    <div class="row-2">
+      <label class="field">Maks. eşzamanlı kullanım <input name="maxUses" type="number" min="0" placeholder="0 = sınırsız"></label>
+      <label class="check align-end"><input name="enabled" type="checkbox" checked> Aktif</label>
+    </div>
+    <label class="field">Not <textarea name="note" rows="2" maxlength="500"></textarea></label>
+  </template>
+
+  <template id="importFormTpl">
+    <div class="hint">Her satıra bir proxy. Desteklenen biçimler:<br>
+      <code>socks5://kullanici:sifre@1.2.3.4:1080</code> · <code>socks4://1.2.3.4:1080</code> · <code>http://1.2.3.4:8080</code><br>
+      <code>1.2.3.4:1080</code> · <code>1.2.3.4:1080:kullanici:sifre</code> · <code>kullanici:sifre@1.2.3.4:1080</code></div>
+    <textarea name="text" rows="10" required></textarea>
+    <div class="row-2">
+      <label class="field">Varsayılan tip (şema yazılmamışsa)
+        <select name="type">
+          <option value="socks5">SOCKS5</option>
+          <option value="socks4">SOCKS4 / 4a</option>
+          <option value="http">HTTP</option>
+        </select>
+      </label>
+      <label class="field">Maks. eşzamanlı kullanım <input name="maxUses" type="number" min="0" value="0"></label>
+    </div>
+  </template>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="proxies.js"></script>
+</body>
+</html>

@@ -1,0 +1,62 @@
+/* İlerleme sayfası: görevler, başarımlar, unvanlar, dönüşüm (character.css pencere çerçeveleri üzerine) */
+
+.pg-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; justify-content: space-between; }
+.pg-toolbar .cp-tabs { flex: 1; min-width: 280px; }
+.pg-toolbar input[type=search], .pg-filters select { padding: 5px 9px; color: var(--text); background: #0d1311; border: 1px solid #4a3f22; border-radius: 2px; }
+.pg-toolbar input[type=search] { width: 260px; max-width: 100%; }
+.pg-toolbar input[type=search]:focus, .pg-filters select:focus { outline: none; border-color: #a9853f; }
+
+.pg-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; max-height: calc(100vh - 260px); min-height: 200px; overflow: auto; }
+.pg-empty { padding: 30px 10px; text-align: center; color: var(--muted); }
+.pg-fill { flex: 1; }
+.pg-meta { font-size: 11px; color: var(--muted); }
+.pg-meta b { color: #e6dcc0; font-weight: 600; }
+
+.pg-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding-bottom: 6px; border-bottom: 1px solid #ffffff0d; }
+.pg-filters label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+.pg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 6px; }
+.pg-group > summary { cursor: pointer; padding: 4px 2px; color: var(--gold-bright); font-weight: 600; }
+.pg-group { display: flex; flex-direction: column; gap: 6px; }
+.pg-group[open] > summary { margin-bottom: 4px; }
+
+.pg-card { display: flex; flex-direction: column; gap: 4px; padding: 7px 10px; margin-bottom: 6px; min-width: 0;
+  border: 1px solid #3d331c; border-radius: 3px; background: linear-gradient(180deg, #18201e, #121816); }
+.pg-grid .pg-card { margin-bottom: 0; }
+.pg-card:hover { border-color: #6f5d34; }
+.pg-card.muted-card { opacity: .62; }
+.pg-card.done-card { border-color: #33502b; }
+.pg-card-head, .pg-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.pg-card .cp-btn { padding: 2px 8px; font-size: 11px; }
+.pg-card .cp-btn.danger { color: #ff9b8a; }
+.pg-name { font-weight: 600; color: var(--gold-bright); overflow-wrap: anywhere; }
+.pg-desc { font-size: 12px; color: #d4cbb0; white-space: pre-line; overflow-wrap: anywhere; }
+
+.pg-badge { font-size: 10px; padding: 1px 6px; border-radius: 2px; border: 1px solid #555; color: var(--muted); letter-spacing: .3px; white-space: nowrap; }
+.pg-badge.s1, .pg-badge.progress { color: #7fb7ff; border-color: #2f4f7a; }
+.pg-badge.s3, .pg-badge.claim { color: #f2d27c; border-color: #7a6324; }
+.pg-badge.s2, .pg-badge.done { color: #8fd17a; border-color: #3f6b33; }
+
+.pg-goals { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px; background: #0d131180; border: 1px solid #ffffff0a; border-radius: 2px; }
+.pg-goal { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.pg-goal b { font-variant-numeric: tabular-nums; color: #e6dcc0; white-space: nowrap; }
+.pg-goal.done b { color: #8fd17a; }
+
+.pg-bonus { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 11px; color: #9fd8ff; }
+
+.pg-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.pg-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid #5b4a26; position: sticky; top: 0; background: #141b19; }
+.pg-table td { padding: 3px 6px; border-bottom: 1px solid #ffffff0d; vertical-align: middle; }
+.pg-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.pg-table .cp-btn { padding: 1px 8px; font-size: 11px; }
+.pg-dim td { opacity: .55; }
+
+/* Başlık: klan simgesi ve unvanlar */
+.pg-mark, .cp-mark { width: 16px; height: 16px; image-rendering: pixelated; vertical-align: -3px; margin-right: 4px; }
+.pg-title-tag, .cp-title-tag { white-space: nowrap; font-size: 11px; padding: 0 5px; margin-left: 6px; border: 1px solid #7a6324; border-radius: 2px; color: #f2d27c; }
+.pg-title-tag.ability { border-color: #2f4f7a; color: #9fd8ff; }
+
+@media (max-width: 720px) {
+  .pg-grid { grid-template-columns: 1fr; }
+  .pg-toolbar input[type=search] { width: 100%; }
+}

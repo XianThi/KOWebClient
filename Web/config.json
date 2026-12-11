@@ -1,0 +1,15 @@
+{
+  "host": "0.0.0.0",
+  "port": 8080,
+  "managerKey": "change-me",
+  "database": {
+    "filename": "data/ko_manager.sqlite"
+  },
+  "managers": {
+    "sourceExe": "../Manager/Bin/Win32/Release/Manager.exe",
+    "dataDir": "managers"
+  },
+  "proxyTestUrl": "https://www.google.com.tr",
+  "commandTimeoutMs": 15000,
+  "logHistory": 500
+}

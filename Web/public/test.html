@@ -1,0 +1,836 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Test</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .test-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+    .test-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+    .steps li { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 4px; color: var(--muted); font-size: 13px; }
+    .steps li .mark { width: 18px; text-align: center; }
+    .steps li.done { color: var(--ok); }
+    .steps li.current { color: var(--gold-bright); background: rgba(214, 178, 91, .08); }
+    .steps li.failed { color: var(--err); background: rgba(228, 106, 95, .08); }
+    .status-grid { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; margin-bottom: 12px; }
+    .status-grid .k { color: var(--muted); }
+    .error-box { border: 1px solid rgba(228, 106, 95, .45); background: rgba(228, 106, 95, .1); color: var(--err); border-radius: var(--radius); padding: 10px 12px; margin-bottom: 12px; }
+    .error-box a, #missing a { color: var(--gold-bright); }
+    #missing { margin-top: 12px; color: var(--warn); font-size: 13px; }
+    #binding { margin-top: 8px; font-size: 12px; }
+    #choiceCard { border-color: var(--gold-dim); }
+    #choiceNote { color: var(--warn); font-size: 13px; margin-bottom: 8px; }
+    .nation-picker { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+    .nation-options { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .nation-option { display: block; cursor: pointer; }
+    .nation-option input { position: absolute; opacity: 0; pointer-events: none; }
+    .nation-option span { display: block; text-align: center; padding: 18px 10px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); font-size: 15px; font-weight: 600; }
+    .nation-option.karus span { color: #f0a39a; }
+    .nation-option.elmorad span { color: #9cc4f0; }
+    .nation-option input:checked + span { border-color: var(--gold-bright); box-shadow: 0 0 0 1px var(--gold-dim) inset; }
+    .nation-option input:focus-visible + span { outline: 1px solid var(--gold-bright); }
+    #creationResult { margin-bottom: 10px; font-size: 13px; }
+    #creationResult.ok { color: var(--ok); }
+    #creationResult.err { color: var(--err); }
+    .stat-grid { display: grid; gap: 6px; }
+    .stat-row { display: grid; grid-template-columns: 48px 32px 80px 32px; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .stat-row input { text-align: center; }
+    .stat-row .btn { padding: 4px 0; }
+    .empty-slot { color: var(--muted); font-style: italic; }
+    .server-picker { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); gap: 16px; }
+    .picker-title { font-size: 13px; color: var(--gold-bright); margin: 2px 0 8px; }
+    .srv-list { display: grid; gap: 6px; user-select: none; }
+    .srv-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; cursor: pointer; background: var(--panel-2); }
+    .srv-item:hover { border-color: var(--gold-dim); }
+    .srv-item.selected { border-color: var(--gold-bright); box-shadow: 0 0 0 1px var(--gold-dim) inset; }
+    .srv-item.opened .srv-name::after { content: ' ▸'; color: var(--gold-bright); }
+    .srv-name { font-weight: 600; color: var(--gold-bright); }
+    .srv-info { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+    .nation-box { border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 10px; background: var(--bg-2); font-size: 13px; }
+    .nation-box h3 { margin: 0 0 4px; font-size: 13px; }
+    .nation-box.karus h3 { color: #e0796d; }
+    .nation-box.elmorad h3 { color: #7fb2e8; }
+    .nation-box .notice { color: var(--text-2); white-space: pre-wrap; word-break: break-word; margin-top: 4px; }
+    .ch-table tbody tr { cursor: pointer; user-select: none; }
+    .ch-table tbody tr.disabled { cursor: not-allowed; opacity: .55; }
+    .ch-table tbody tr.busy { opacity: .5; pointer-events: none; }
+    .ch-table tbody tr.selected td { background: rgba(214, 178, 91, .1); }
+    .band { letter-spacing: 1px; font-size: 11px; color: var(--ok); }
+    .band.text-warn { color: var(--warn); }
+    .band.text-err { color: var(--err); }
+    .band-empty { color: var(--border); }
+    @media (max-width: 900px) { .server-picker, .srv-info { grid-template-columns: 1fr; } }
+    .text-warn { color: var(--warn); }
+    @media (max-width: 900px) { .test-form { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Manager üzerinden giriş testi</div>
+        <h1>Test</h1>
+        <p>Seçilen hesapla giriş: X3 HWID onayı → lobi → sunucu listesi → oyun girişi → karakter listesi → oyun.
+          Sunucu/kanal ve karakter listesi oyun sunucusundan alınır; hesapla ilişkilendirilmemişse burada sorulur.
+          Login/Game adresleri Manager ayarındadır; X3 ve Captcha <a href="/servers.html">Sunucular</a> sayfasından gelir.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head"><h2>Giriş</h2></div>
+      <div class="test-form">
+        <label class="field">Hesap <select id="account"></select></label>
+        <label class="field">Sunucu Profili <select id="server"></select></label>
+        <label class="field">Manager <select id="manager"></select></label>
+      </div>
+      <div id="binding" class="muted"></div>
+      <div class="test-actions">
+        <button id="btnLogin" class="btn btn-primary" type="button">Giriş yap</button>
+        <button id="btnStop" class="btn btn-danger" type="button" disabled>Bağlantıyı kes</button>
+        <button id="btnReload" class="btn" type="button">Listeleri yenile</button>
+      </div>
+      <div id="missing" hidden></div>
+    </div>
+
+    <div id="choiceCard" class="card" hidden>
+      <div class="card-head">
+        <h2 id="choiceTitle">Seçim</h2>
+        <div class="choice-actions">
+          <label class="check"><input id="remember" type="checkbox"> Bu seçimi hesaba kaydet</label>
+          <button id="btnBack" class="btn btn-sm" type="button" hidden>← Sunucu listesine dön</button>
+        </div>
+      </div>
+      <div id="choiceNote" hidden></div>
+      <div id="serverPicker" class="server-picker" hidden>
+        <div>
+          <div class="picker-title">Sunucular <span class="muted small">— tıklayınca kanallar açılır</span></div>
+          <div id="srvList" class="srv-list"></div>
+        </div>
+        <div>
+          <div id="srvInfo" class="srv-info"></div>
+          <div class="picker-title" id="chTitle">Kanallar</div>
+          <div class="table-wrap">
+            <table class="data ch-table">
+              <thead><tr><th>Kanal</th><th class="num">CCU</th><th>Doluluk</th></tr></thead>
+              <tbody id="chRows"></tbody>
+            </table>
+          </div>
+          <div class="hint">Kanala çift tıklayarak giriş yapın.</div>
+        </div>
+      </div>
+      <div id="nationPicker" class="nation-picker" hidden>
+        <span class="muted small">Bu hesapta henüz ulus seçilmemiş.</span>
+        <button id="btnNation" class="btn btn-primary btn-sm" type="button">Ulus seç</button>
+      </div>
+      <div id="creationResult" hidden></div>
+      <div id="choiceTableWrap" class="table-wrap">
+        <table class="data">
+          <thead id="choiceHead"></thead>
+          <tbody id="choiceRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <div class="card-head"><h2>Durum</h2><span id="sessionName" class="muted small"></span></div>
+        <div id="errorBox" class="error-box" hidden></div>
+        <div id="statusGrid" class="status-grid"></div>
+        <ol id="steps" class="steps"></ol>
+      </div>
+      <div class="card">
+        <div class="card-head"><h2>Log</h2></div>
+        <div id="logs" class="logs"></div>
+      </div>
+    </div>
+  </main>
+
+  <template id="nationTpl">
+    <div class="hint" style="margin-bottom:10px">Ulus seçimi hesaba kalıcı olarak yazılır ve sonradan değiştirilemez.</div>
+    <div class="nation-options">
+      <label class="nation-option karus"><input type="radio" name="nation" value="1" required><span data-nation="1">Karus</span></label>
+      <label class="nation-option elmorad"><input type="radio" name="nation" value="2" required><span data-nation="2">El Morad</span></label>
+    </div>
+  </template>
+
+  <template id="createTpl">
+    <div class="row-2">
+      <label class="field">Karakter adı <input name="charName" required maxlength="20" pattern="[A-Za-z0-9]+" title="Yalnızca harf ve rakam, en fazla 20" autocomplete="off" spellcheck="false"></label>
+      <label class="field">Irk / sınıf <select name="choice"></select></label>
+    </div>
+    <div class="row-3eq">
+      <label class="field">Yüz <input name="face" type="number" required></label>
+      <label class="field">Saç stili <input name="hairStyle" type="number" required></label>
+      <label class="field">Saç rengi <input name="hairColor" type="color" value="#000000"></label>
+    </div>
+    <fieldset>
+      <legend>Statlar <span data-points class="small"></span></legend>
+      <div class="stat-grid" data-stats></div>
+    </fieldset>
+  </template>
+
+  <script src="common.js"></script>
+  <script>
+    'use strict';
+    (async () => {
+      const { $, escapeHtml, api, toast } = KO;
+      const STORAGE_KEY = 'ko.testSession';
+      const STEPS = [
+        ['X3Approval', 'X3 HWID onayı'],
+        ['LobbyConnect', 'Lobi bağlantısı'],
+        ['LobbyHandshake', 'Lobi anahtarı (F2)'],
+        ['LobbyAuth', 'Lobi girişi (F3)'],
+        ['ServerList', 'Sunucu listesi (F5)'],
+        ['ServerSelect', 'Sunucu / kanal seçimi'],
+        ['GameConnect', 'Oyun sunucusu bağlantısı'],
+        ['GameHandshake', 'Oyun anahtarı (2B)'],
+        ['GameLogin', 'Oyun girişi (WIZ_LOGIN)'],
+        ['Captcha', 'Captcha (gelirse)'],
+        ['NationSelect', 'Ulus seçimi (ulussuz hesap)'],
+        ['CharacterList', 'Karakter listesi'],
+        ['CharacterChoose', 'Karakter seçimi'],
+        ['CharacterSelect', 'Karakter girişi (WIZ_SEL_CHAR)'],
+        ['GameStart', 'Oyuna başlama'],
+        ['InGame', 'Oyunda'],
+      ];
+      let options = { accounts: [], managers: [], services: {} };
+      let session = null; // { manager, name, gameAccountId }
+      let lastStep = null;
+      let choiceKey = '';
+      let shownAlertId = null;
+      let otpAskedFor = null; // OTP penceresi bu not için açıldı // Manager choices.alert bir kez popup olur
+      let failedShownFor = null;
+
+      // Sunucuya bağlanma penceresi: oyun girişi (WIZ_LOGIN) sonucu gelene kadar Texts_us 6609 gösterilir;
+      // giriş kabul edilince kapanır, reddedilirse içerik hata metnine döner ve kullanıcı kapatır.
+      const GAME_LOGIN_STEPS = ['GameConnect', 'GameHandshake', 'GameLogin'];
+      const connectPopup = (() => {
+        let box = null;
+        let failed = false;
+        const close = () => { box?.remove(); box = null; failed = false; };
+        function open(title, html, error) {
+          if (!box) {
+            box = document.createElement('div');
+            box.className = 'modal-backdrop';
+            box.innerHTML = `<div class="modal connect-popup" role="alertdialog" aria-modal="true">
+              <div class="modal-head"><h3></h3><button type="button" class="modal-close" aria-label="Kapat">×</button></div>
+              <div class="modal-body"></div>
+              <div class="modal-foot"><button type="button" class="btn btn-primary" data-ok>Tamam</button></div></div>`;
+            box.querySelector('.modal-close').addEventListener('click', close);
+            box.querySelector('[data-ok]').addEventListener('click', close);
+            document.body.appendChild(box);
+          }
+          failed = error;
+          box.querySelector('h3').textContent = title;
+          box.querySelector('.modal-body').innerHTML = html;
+          box.querySelector('.modal-foot').hidden = !error;
+        }
+        return {
+          get open() { return !!box; },
+          connecting() {
+            if (box && !failed) return;
+            const text = gameData?.texts?.[6609] || 'Bağlanıyor, lütfen bekleyin.';
+            open('Sunucu', `<p class="modal-message connect-wait"><span class="spinner"></span>${escapeHtml(text)}</p>`, false);
+          },
+          fail(message) {
+            const html = escapeHtml(message || 'Giriş yapılamadı').replace(/\n/g, '<br>');
+            open('Giriş yapılamadı', `<p class="modal-message">${html}</p>`, true);
+          },
+          // Oyuncu adımına göre: bağlanırken açık, giriş kabul edilince kapanır; hata penceresine dokunulmaz
+          sync(step) {
+            if (GAME_LOGIN_STEPS.includes(step)) this.connecting();
+            else if (box && !failed && step !== 'ServerSelect' && step !== 'Failed') close();
+          },
+        };
+      })();
+      let timer = null;
+
+      try { session = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null'); } catch { session = null; }
+      const saveSession = () => {
+        try {
+          if (session) localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+          else localStorage.removeItem(STORAGE_KEY);
+        } catch { /* depolama kapalı olabilir */ }
+      };
+
+      function fillSelect(select, items, render, emptyText) {
+        const previous = select.value;
+        select.innerHTML = items.length
+          ? items.map((item) => `<option value="${escapeHtml(item.value)}">${escapeHtml(render(item))}</option>`).join('')
+          : `<option value="">${escapeHtml(emptyText)}</option>`;
+        if (items.some((i) => i.value === previous)) select.value = previous;
+      }
+
+      function selectedAccount() {
+        return options.accounts.find((a) => a.id === $('account').value) || null;
+      }
+
+      function selectedServer() {
+        return (options.servers || []).find((s) => s.id === $('server').value) || null;
+      }
+
+      function renderBinding() {
+        const a = selectedAccount();
+        const s = selectedServer();
+        const parts = [];
+        if (a) {
+          const part = (v) => (v ? escapeHtml(v) : '<em>sorulacak</em>');
+          parts.push(`Hesap kaydı — Sunucu: ${part(a.serverName)} · Kanal: ${part(a.channelName)} · Karakter: ${part(a.characterName || a.pairedCharacterName)} <a href="/game-accounts.html">(Hesaplar'da düzenle)</a>`);
+        }
+        if (s) {
+          const cfg = s.config || {};
+          const mods = [];
+          if (cfg.modules?.x3?.enabled) mods.push('X3');
+          if (cfg.modules?.captcha?.enabled) mods.push('Captcha');
+          if (cfg.modules?.otp?.enabled) mods.push('OTP');
+          const trLabel = cfg.transport?.mode === 'ws_resume_v1'
+            ? `WSS v1 (${cfg.transport.wsBaseUrl})`
+            : cfg.transport?.mode === 'ws_raw'
+              ? `WSS (${cfg.transport.wsBaseUrl})`
+              : 'TCP';
+          parts.push(`Profil: <strong>${escapeHtml(cfg.protocol || 'usko_modern')}</strong> · Taşıma: ${escapeHtml(trLabel)} · Kripto: ${escapeHtml(cfg.crypto?.game || 'aes_2b')} · Modüller: ${mods.length ? escapeHtml(mods.join(', ')) : 'yok'} · Lobi: <code>${escapeHtml(s.loginHost)}:${s.loginPort || 'tara'}</code>`);
+        }
+        $('binding').innerHTML = parts.join('<br>');
+      }
+
+      function updateMissing() {
+        const srv = selectedServer();
+        const cfg = srv?.config || null;
+        const needX3Pool = cfg
+          ? (cfg.modules?.x3?.enabled && cfg.modules?.x3?.source !== 'custom')
+          : true;
+        const needCaptchaPool = cfg
+          ? (cfg.modules?.captcha?.enabled && cfg.modules?.captcha?.source !== 'custom')
+          : true;
+
+        const missing = [
+          !options.accounts.length && 'aktif hesap yok (<a href="/game-accounts.html">Hesaplar</a> sayfasından ekleyin)',
+          !options.managers.length && 'çevrimiçi Manager yok (<a href="/managers.html">Manager süreçleri</a> sayfasından başlatın)',
+          options.managers.length && !options.managers.find((m) => m.name === $('manager').value)?.supported
+            && 'seçili Manager eski sürüm (<a href="/managers.html">Manager süreçleri</a> sayfasında Güncelle)',
+          needX3Pool && !options.services?.x3 && 'seçili profil X3 havuzu gerektiriyor ancak aktif X3 sunucusu yok (<a href="/servers.html">Sunucular</a>)',
+        ].filter(Boolean);
+        const notes = missing.length ? [`Giriş yapılamaz: ${missing.join('; ')}.`] : [];
+        if (needCaptchaPool && !options.services?.captcha) notes.push('Captcha havuzu tanımlı değil; oyun captcha isterse giriş durur (<a href="/servers.html">Sunucular</a>).');
+        $('missing').hidden = !notes.length;
+        $('missing').innerHTML = notes.join('<br>');
+        $('btnLogin').disabled = missing.length > 0;
+      }
+
+      const urlParams = new URLSearchParams(location.search);
+      let urlApplied = false;
+
+      async function loadOptions() {
+        options = await api('GET', '/api/admin/test-login/options');
+        fillSelect($('account'), options.accounts.map((a) => ({ ...a, value: a.id })),
+          (a) => `${a.account}${a.label ? ` — ${a.label}` : ''}`, 'Aktif hesap yok');
+        const serverItems = [
+          { value: '', label: 'Varsayılan (Manager ayarı / USKO)' },
+          ...(options.servers || []).map((s) => ({
+            value: s.id,
+            label: `${s.name} [${s.config?.protocol === 'ko_1298' ? 'KO 1298' : 'USKO'}] (${s.loginHost}:${s.loginPort || 'tara'})`,
+          })),
+        ];
+        fillSelect($('server'), serverItems, (s) => s.label, 'Varsayılan');
+        // Güncel sürümler önce gelsin
+        const managers = [...options.managers].sort((a, b) => Number(b.supported) - Number(a.supported));
+        fillSelect($('manager'), managers.map((m) => ({ ...m, value: m.name })),
+          (m) => (m.supported ? m.name : `${m.name} (eski sürüm)`), 'Çevrimiçi Manager yok');
+
+        if (!urlApplied) {
+          urlApplied = true;
+          const qAcc = urlParams.get('gameAccountId');
+          const qSrv = urlParams.get('serverId');
+          if (qAcc && options.accounts.some((a) => a.id === qAcc)) $('account').value = qAcc;
+          if (qSrv && (options.servers || []).some((s) => s.id === qSrv)) $('server').value = qSrv;
+          else {
+            const acc = selectedAccount();
+            if (acc?.pairedServerId && (options.servers || []).some((s) => s.id === acc.pairedServerId)) $('server').value = acc.pairedServerId;
+          }
+        }
+        if (session && options.managers.some((m) => m.name === session.manager)) $('manager').value = session.manager;
+        renderBinding();
+        updateMissing();
+      }
+
+      let pickerServers = [];
+      let pickedServer = null;  // tek tıklama: bilgileri gösterilen sunucu
+      let openedServer = null;  // çift tıklama: kanalları açılan sunucu
+      let choiceBusy = false;
+      let creationState = null;
+      let nationModalOpen = false;
+      let nationModalShownFor = null; // aynı seçim için pencere bir kez kendiliğinden açılır
+
+      // Data.db'den gelen adlar (yüklenemezse sabit yedekler kullanılır)
+      let gameData = null;
+      const nationName = (id) => gameData?.nations?.[id] || (id === 1 ? 'Karus' : id === 2 ? 'El Morad' : String(id));
+      // Karakter listesindeki harita değeri ZoneInfo.ZoneID'nin onda biri (21 -> 210 Moradon); adı yoksa ham değer
+      const zoneLabel = (id) => gameData?.zones?.[Number(id) * 10] || String(id);
+      async function loadGameData() {
+        try {
+          gameData = await api('GET', '/api/gamedata');
+        } catch {
+          gameData = null;
+        }
+        for (const el of $('nationTpl').content.querySelectorAll('[data-nation]')) el.textContent = nationName(Number(el.dataset.nation));
+      }
+
+      function openNationModal() {
+        if (nationModalOpen || !session) return;
+        nationModalOpen = true;
+        KO.modal({
+          title: 'Ulus seçin',
+          template: 'nationTpl',
+          submitText: 'Seç',
+          async onSubmit(form) {
+            const nation = Number(new FormData(form).get('nation'));
+            await api('POST', '/api/admin/test-login/select', { ...session, kind: 'nation', nation });
+            toast(`${nationName(nation)} seçildi, sunucu yanıtı bekleniyor`);
+          },
+        }).then(() => {
+          nationModalOpen = false;
+          choiceKey = '';
+          poll();
+        });
+      }
+
+      // Karakter oluşturma: kurallar (ırk/sınıf, yüz, saç, minimum stat, bonus puan) Manager'dan gelir
+      function openCreateModal(slot) {
+        const choices = creationState?.choices || [];
+        if (!choices.length) { toast('Bu ulus için oluşturma seçeneği yok', true); return; }
+        const order = creationState.attributeOrder || ['STR', 'HP', 'DEX', 'INT', 'MP'];
+        KO.modal({
+          title: `Karakter oluştur · Slot ${slot + 1}`,
+          template: 'createTpl',
+          submitText: 'Oluştur',
+          onOpen(form) {
+            form.choice.innerHTML = choices.map((c, i) => `<option value="${i}">${escapeHtml(c.raceName)} — ${escapeHtml(c.className)}</option>`).join('');
+            const statsBox = form.querySelector('[data-stats]');
+            const points = form.querySelector('[data-points]');
+            const row = () => choices[Number(form.choice.value)];
+            const inputs = () => [...statsBox.querySelectorAll('input')];
+            // Statlar yalnızca +/- ile değişir: minimumun altına inilmez, toplam artış bonus puanı aşamaz
+            const updatePoints = () => {
+              const r = row();
+              const used = inputs().reduce((sum, el, i) => sum + Math.max(0, Number(el.value) - r.minimumAttributes[i]), 0);
+              const left = r.bonusPoints - used;
+              points.textContent = `· kalan bonus puan: ${left}`;
+              points.className = `small ${left === 0 ? 'text-ok' : 'text-warn'}`;
+              inputs().forEach((el, i) => {
+                const box = el.closest('.stat-row');
+                box.querySelector('[data-dec]').disabled = Number(el.value) <= r.minimumAttributes[i];
+                box.querySelector('[data-inc]').disabled = left <= 0;
+              });
+            };
+            const applyRow = () => {
+              const r = row();
+              form.face.min = r.face.min; form.face.max = r.face.max; form.face.value = r.face.default;
+              form.hairStyle.min = r.hairStyle.min; form.hairStyle.max = r.hairStyle.max; form.hairStyle.value = r.hairStyle.default;
+              form.hairColor.value = '#' + (r.defaultHair & 0xffffff).toString(16).padStart(6, '0');
+              statsBox.innerHTML = order.map((name, i) =>
+                `<div class="stat-row"><span>${escapeHtml(name)}</span>
+                  <button type="button" class="btn btn-sm" data-dec aria-label="${escapeHtml(name)} azalt">−</button>
+                  <input type="number" value="${r.minimumAttributes[i]}" disabled aria-label="${escapeHtml(name)}">
+                  <button type="button" class="btn btn-sm" data-inc aria-label="${escapeHtml(name)} artır">+</button></div>`).join('');
+              inputs().forEach((el, i) => {
+                const box = el.closest('.stat-row');
+                box.querySelector('[data-dec]').addEventListener('click', () => {
+                  if (Number(el.value) > r.minimumAttributes[i]) { el.value = Number(el.value) - 1; updatePoints(); }
+                });
+                box.querySelector('[data-inc]').addEventListener('click', () => {
+                  el.value = Number(el.value) + 1; updatePoints();
+                });
+              });
+              updatePoints();
+            };
+            form.choice.addEventListener('change', applyRow);
+            applyRow();
+          },
+          async onSubmit(form) {
+            const r = choices[Number(form.choice.value)];
+            const color = parseInt(form.hairColor.value.slice(1), 16) & 0xffffff;
+            const character = {
+              slot,
+              name: form.charName.value.trim(),
+              race: r.race,
+              classId: r.classId,
+              face: Number(form.face.value),
+              hair: ((Number(form.hairStyle.value) & 0xff) * 0x1000000) + color, // üst bayt stil, alt 24 bit renk
+              attributes: [...form.querySelectorAll('[data-stats] input')].map((el) => Number(el.value)),
+            };
+            await api('POST', '/api/admin/test-login/select', { ...session, kind: 'create', character });
+            toast('Karakter oluşturma isteği gönderildi');
+          },
+        }).then((r) => { if (r !== null) { choiceKey = ''; poll(); } });
+      }
+
+      // Doluluk: ManagerApp'teki gibi nüfustan hesaplanır (90 kişide bir çubuk, en fazla 11).
+      function occupancy(s) {
+        if (!s.available) return '<span class="badge badge-err">Kapalı</span>';
+        const band = Math.max(0, Math.min(s.band ?? Math.floor(s.population / 90), s.maxBand || 11));
+        const cls = band >= 10 ? 'text-err' : band >= 7 ? 'text-warn' : '';
+        return `<span class="band ${cls}" title="${band} / ${s.maxBand || 11}">${'▮'.repeat(band)}<span class="band-empty">${'▮'.repeat((s.maxBand || 11) - band)}</span></span>`;
+      }
+
+      function serverGroups() {
+        const groups = new Map();
+        for (const s of pickerServers) {
+          if (!groups.has(s.server)) groups.set(s.server, []);
+          groups.get(s.server).push(s);
+        }
+        return groups;
+      }
+
+      function totals(channels) {
+        const current = channels.reduce((sum, c) => sum + (c.available ? c.population : 0), 0);
+        return { current };
+      }
+
+      // Liste yalnızca veri değişince çizilir; tıklamalar sadece sınıfları ve detayları günceller
+      // (yeniden çizim çift tıklamanın aynı öğeye düşmesini engellerdi).
+      function renderServerPicker() {
+        const groups = serverGroups();
+        $('srvList').innerHTML = [...groups].map(([name, channels]) => {
+          const t = totals(channels);
+          const open = channels.filter((c) => c.available).length;
+          return `<div class="srv-item ${name === pickedServer ? 'selected' : ''} ${name === openedServer ? 'opened' : ''}" data-server="${escapeHtml(name)}">
+              <div class="srv-name">${escapeHtml(name)}</div>
+              <div class="muted small">${channels.length} kanal (${open} açık) · CCU ${t.current}</div>
+            </div>`;
+        }).join('');
+        renderServerDetails();
+      }
+
+      function renderServerDetails() {
+        const groups = serverGroups();
+        for (const item of $('srvList').querySelectorAll('.srv-item')) {
+          item.classList.toggle('selected', item.dataset.server === pickedServer);
+          item.classList.toggle('opened', item.dataset.server === openedServer);
+        }
+
+        // Kral ve duyurular: seçili sunucunun kanal kayıtlarından ilk dolu olan
+        const picked = groups.get(pickedServer) || [];
+        const field = (key) => picked.map((c) => c[key]).find((v) => v) || '';
+        $('srvInfo').innerHTML = pickedServer ? `
+          <div class="nation-box karus"><h3>${escapeHtml(nationName(1))}</h3>
+            <div>Kral: <strong>${escapeHtml(field('karusKing')) || '<span class="muted">-</span>'}</strong></div>
+            <div class="notice">${escapeHtml(field('karusNotice')) || '<span class="muted">Duyuru yok</span>'}</div></div>
+          <div class="nation-box elmorad"><h3>${escapeHtml(nationName(2))}</h3>
+            <div>Kral: <strong>${escapeHtml(field('elmoradKing')) || '<span class="muted">-</span>'}</strong></div>
+            <div class="notice">${escapeHtml(field('elmoradNotice')) || '<span class="muted">Duyuru yok</span>'}</div></div>` : '';
+
+        const channels = groups.get(openedServer) || [];
+        $('chTitle').textContent = openedServer ? `${openedServer} kanalları` : 'Kanallar';
+        $('chRows').innerHTML = openedServer
+          ? channels.map((c) => `
+            <tr data-index="${c.index}" class="${c.available ? '' : 'disabled'} ${choiceBusy ? 'busy' : ''}">
+              <td><strong>${escapeHtml(c.channel)}</strong></td>
+              <td class="num">${c.available ? c.population : '-'}</td>
+              <td>${occupancy(c)}</td>
+            </tr>`).join('')
+          : '<tr><td colspan="3" class="muted">Kanalları görmek için soldan bir sunucuya tıklayın.</td></tr>';
+      }
+
+      async function submitChoice(kind, value) {
+        if (!session || choiceBusy) return;
+        const body = { ...session, kind, remember: $('remember').checked };
+        if (kind === 'server') body.index = value;
+        else body.slot = value;
+        choiceBusy = true;
+        for (const b of $('choiceRows').querySelectorAll('button')) b.disabled = true;
+        if (kind === 'server') renderServerDetails();
+        try {
+          const result = await api('POST', '/api/admin/test-login/select', body);
+          if (kind === 'server') connectPopup.connecting();
+          toast(result.saved ? 'Seçildi ve hesaba kaydedildi' : 'Seçildi');
+          if (result.saved) await loadOptions();
+          choiceKey = '';
+          poll();
+        } catch (err) {
+          toast(err.message, true);
+          for (const b of $('choiceRows').querySelectorAll('button')) b.disabled = false;
+        } finally {
+          choiceBusy = false;
+          if (kind === 'server' && !$('serverPicker').hidden) renderServerDetails();
+        }
+      }
+
+      function renderChoices(player) {
+        const choices = player?.choices || {};
+        const step = player?.loginStep;
+        const servers = step === 'ServerSelect' ? choices.servers : null;
+        const characters = step === 'CharacterChoose' ? choices.characters : null;
+        const nations = step === 'NationSelect' ? choices.nations : null;
+        creationState = choices.creation || null;
+        // Sunucunun ret / kopma nedeni bir kez gösterilir (Manager choices.alert, id her seferinde yeni):
+        // bağlanma penceresi açıksa içeriği hataya döner, değilse aynı pencere hata olarak açılır
+        const alertId = choices.alert?.id;
+        if (alertId && alertId !== shownAlertId) {
+          shownAlertId = alertId;
+          connectPopup.fail(choices.alert.message);
+        }
+        // OTP: kod div penceresiyle sorulur (yanlışsa not değişir ve yeniden sorulur)
+        if (step === 'Otp' && choices.otp && session && otpAskedFor !== choices.note) {
+          otpAskedFor = choices.note;
+          KO.modal({
+            title: 'OTP kodu',
+            body: `<p class="modal-message">${escapeHtml(choices.note || 'Hesap 6 haneli OTP kodu istiyor')}</p>
+              <label class="field">Kod <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code"></label>`,
+            submitText: 'Gönder',
+            onSubmit: async (form) => {
+              await api('POST', '/api/admin/test-login/select', { ...session, kind: 'otp', code: form.code.value });
+              return true;
+            },
+          }).then(() => poll());
+        }
+        if (step !== 'Otp') otpAskedFor = null;
+        const card = $('choiceCard');
+        card.hidden = !(servers || characters || nations);
+        if (card.hidden) { choiceKey = ''; nationModalShownFor = null; return; }
+
+        // Liste değişmediyse yeniden çizme (kullanıcı tıklarken satırlar kaybolmasın)
+        const key = JSON.stringify([step, servers, characters, choices.note, choices.slots, choices.creation]);
+        if (key === choiceKey) return;
+        choiceKey = key;
+
+        $('choiceNote').hidden = !choices.note;
+        $('choiceNote').textContent = choices.note || '';
+        $('serverPicker').hidden = !servers;
+        $('nationPicker').hidden = !nations;
+        $('choiceTableWrap').hidden = !characters;
+        $('remember').closest('label').hidden = !!nations;
+        $('btnBack').hidden = !(nations || characters);
+        $('btnBack').disabled = !!creationState?.result?.pending;
+        const result = creationState?.result || {};
+        const resultBox = $('creationResult');
+        resultBox.hidden = !(result.pending || result.message || result.success);
+        resultBox.className = result.pending ? '' : result.success ? 'ok' : 'err';
+        resultBox.textContent = result.pending ? 'Sunucu yanıtı bekleniyor…'
+          : result.success ? (result.operation === 'create' ? 'Karakter oluşturuldu.' : 'Ulus seçildi.') : (result.message || '');
+        if (nations) {
+          $('choiceTitle').textContent = 'Ulus seçimi';
+          $('btnNation').disabled = !!result.pending;
+          const marker = `${session?.manager}/${session?.name}`;
+          if (!result.pending && nationModalShownFor !== marker) {
+            nationModalShownFor = marker;
+            openNationModal();
+          }
+          return;
+        }
+        nationModalShownFor = null;
+        if (servers) {
+          $('choiceTitle').textContent = 'Sunucu / kanal seçin';
+          pickerServers = servers;
+          const names = new Set(servers.map((x) => x.server));
+          if (!names.has(pickedServer)) pickedServer = servers[0]?.server ?? null;
+          if (!names.has(openedServer)) openedServer = pickedServer; // ilk sunucunun kanalları açık gelir
+          renderServerPicker();
+        } else {
+          $('choiceTitle').textContent = 'Karakter seçin';
+          $('choiceHead').innerHTML = '<tr><th>Slot</th><th>Karakter</th><th>Seviye</th><th>Harita</th><th></th></tr>';
+          const slots = choices.slots || characters.map((c) => ({ slot: c.slot, empty: false }));
+          const pending = !!creationState?.result?.pending;
+          $('choiceRows').innerHTML = slots.map((slot) => {
+            const c = characters.find((x) => x.slot === slot.slot);
+            if (!c) {
+              return `<tr>
+                <td>${slot.slot + 1}</td>
+                <td colspan="3" class="empty-slot">Boş slot</td>
+                <td class="actions"><button class="btn btn-sm" data-create="${slot.slot}" ${pending || !creationState ? 'disabled' : ''}>Karakter oluştur</button></td>
+              </tr>`;
+            }
+            return `<tr>
+              <td>${slot.slot + 1}</td>
+              <td><strong class="text-gold">${escapeHtml(c.name)}</strong></td>
+              <td>Lv ${escapeHtml(String(c.level))}</td>
+              <td>${escapeHtml(zoneLabel(c.zone))}</td>
+              <td class="actions"><button class="btn btn-sm btn-primary" data-kind="character" data-value="${c.slot}" ${pending ? 'disabled' : ''}>Seç</button></td>
+            </tr>`;
+          }).join('');
+        }
+      }
+
+      function renderStatus(data) {
+        const player = data?.player;
+        $('sessionName').textContent = session ? `${session.name} @ ${session.manager}` : '';
+        $('btnStop').disabled = !session || !player;
+        renderChoices(player);
+
+        const step = player?.loginStep || 'Idle';
+        const failed = step === 'Failed';
+        const error = player?.loginError || '';
+        connectPopup.sync(step);
+        // Bağlanırken giriş tamamen durduysa pencere hata metnine döner
+        if (failed && error && failedShownFor !== error) {
+          failedShownFor = error;
+          if (connectPopup.open) connectPopup.fail(error);
+        }
+        if (!failed) failedShownFor = null;
+        const box = $('errorBox');
+        box.hidden = !(failed && error);
+        if (failed && error) {
+          let html = escapeHtml(error);
+          if (/HWID reddedildi/.test(error)) {
+            html += '<br><a href="/game-accounts.html">Hesaplar sayfasında</a> hesabı düzenleyip HWID\'i ↻ Yenile ile değiştirin, sonra tekrar deneyin.';
+          }
+          box.innerHTML = html;
+        }
+
+        const info = player?.info || {};
+        const rows = session ? [
+          ['Manager', data?.online ? escapeHtml(session.manager) : `${escapeHtml(session.manager)} <span class="badge badge-err">çevrimdışı</span>`],
+          ['Aşama', player ? `<span class="badge">${escapeHtml(player.stage)}</span>` : '<span class="muted">oyuncu yok</span>'],
+          ['Adım', player ? `<span class="badge ${failed ? 'badge-err' : step === 'InGame' ? 'badge-ok' : 'badge-accent'}">${escapeHtml(step)}</span>` : ''],
+          ['X3 onayı', player ? (player.x3Approved ? '<span class="badge badge-ok">onaylı</span>' : '<span class="badge">yok</span>') : ''],
+          ['Captcha', player?.captcha?.attempts ? `${escapeHtml(player.captcha.message || player.captcha.phase)} (${player.captcha.attempts}. deneme)` : '<span class="muted">-</span>'],
+          ['Durum', escapeHtml(info.status || '')],
+          ['Sunucu', escapeHtml(info.zone || '')],
+          ['Ulus / Seviye', [info.nation, info.level ? `Lv ${info.level}` : ''].filter(Boolean).map(escapeHtml).join(' · ')],
+        ] : [['', '<span class="muted">Henüz giriş başlatılmadı.</span>']];
+        $('statusGrid').innerHTML = rows.map(([k, v]) => `<div class="k">${k}</div><div>${v}</div>`).join('');
+
+        // Başarısız olursa hatanın gerçekten olduğu adım (Manager failedStep) kırmızı gösterilir.
+        if (!failed && step !== 'Idle') lastStep = step;
+        const failedAt = player?.failedStep && player.failedStep !== 'Idle' ? player.failedStep : lastStep;
+        const reached = STEPS.findIndex(([key]) => key === (failed ? failedAt : step));
+        $('steps').innerHTML = STEPS.map(([key, label], i) => {
+          let cls = '';
+          let mark = '·';
+          if (reached >= 0 && i < reached) { cls = 'done'; mark = '✓'; }
+          if (i === reached) {
+            if (failed) { cls = 'failed'; mark = '✕'; }
+            else if (key === 'InGame') { cls = 'done'; mark = '✓'; }
+            else { cls = 'current'; mark = '…'; }
+          }
+          return `<li class="${cls}"><span class="mark">${mark}</span>${escapeHtml(label)}</li>`;
+        }).join('');
+
+        const logs = data?.logs || [];
+        const box2 = $('logs');
+        const atBottom = box2.scrollTop + box2.clientHeight >= box2.scrollHeight - 20;
+        box2.innerHTML = logs.map((l) => {
+          const t = new Date(l.time).toLocaleTimeString('tr-TR');
+          return `<div class="log-line log-${escapeHtml(l.level)}"><span class="log-time">${t}</span>${escapeHtml(l.message)}</div>`;
+        }).join('') || '<div class="muted">Log yok.</div>';
+        if (atBottom) box2.scrollTop = box2.scrollHeight;
+      }
+
+      async function poll() {
+        if (!session) { renderStatus(null); return; }
+        try {
+          const qs = new URLSearchParams({ manager: session.manager, name: session.name });
+          renderStatus(await api('GET', `/api/admin/test-login/status?${qs}`));
+        } catch (err) {
+          toast(err.message, true);
+        }
+      }
+
+      function startPolling() {
+        clearInterval(timer);
+        timer = setInterval(poll, 1000);
+        poll();
+      }
+
+      $('btnLogin').addEventListener('click', async () => {
+        const button = $('btnLogin');
+        button.disabled = true;
+        try {
+          const result = await api('POST', '/api/admin/test-login', {
+            gameAccountId: $('account').value,
+            serverId: $('server').value || null,
+            manager: $('manager').value,
+          });
+          session = { manager: result.manager, name: result.name, gameAccountId: result.gameAccountId };
+          lastStep = null;
+          choiceKey = '';
+          saveSession();
+          toast(`${result.name}: giriş başlatıldı`);
+          startPolling();
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          updateMissing();
+        }
+      });
+
+      $('choiceRows').addEventListener('click', (e) => {
+        const create = e.target.closest('button[data-create]');
+        if (create && session) { openCreateModal(Number(create.dataset.create)); return; }
+        const button = e.target.closest('button[data-kind]');
+        if (button) submitChoice(button.dataset.kind, Number(button.dataset.value));
+      });
+
+      $('btnNation').addEventListener('click', openNationModal);
+
+      $('btnBack').addEventListener('click', async () => {
+        if (!session || choiceBusy) return;
+        choiceBusy = true;
+        $('btnBack').disabled = true;
+        try {
+          await api('POST', '/api/admin/test-login/select', { ...session, kind: 'back' });
+          choiceKey = '';
+          poll();
+        } catch (err) {
+          toast(err.message, true);
+          $('btnBack').disabled = false;
+        } finally {
+          choiceBusy = false;
+        }
+      });
+
+      // Sunucu: tek tıkla = kral/duyuru bilgileri + kanal listesi
+      $('srvList').addEventListener('click', (e) => {
+        const item = e.target.closest('.srv-item');
+        if (!item) return;
+        pickedServer = openedServer = item.dataset.server;
+        renderServerDetails();
+      });
+      $('chRows').addEventListener('click', (e) => {
+        const row = e.target.closest('tr[data-index]');
+        if (!row) return;
+        for (const r of $('chRows').querySelectorAll('tr')) r.classList.toggle('selected', r === row);
+      });
+      // Kanal: çift tıkla = giriş
+      $('chRows').addEventListener('dblclick', (e) => {
+        const row = e.target.closest('tr[data-index]');
+        if (!row || row.classList.contains('disabled')) return;
+        submitChoice('server', Number(row.dataset.index));
+      });
+
+      $('btnStop').addEventListener('click', async () => {
+        if (!session) return;
+        try {
+          await api('POST', '/api/admin/test-login/stop', session);
+          toast(`${session.name}: bağlantı kesildi`);
+          poll();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+
+      $('account').addEventListener('change', () => {
+        const acc = selectedAccount();
+        if (acc?.pairedServerId && (options.servers || []).some((s) => s.id === acc.pairedServerId)) {
+          $('server').value = acc.pairedServerId;
+        }
+        renderBinding();
+        updateMissing();
+      });
+      $('server').addEventListener('change', () => {
+        renderBinding();
+        updateMissing();
+      });
+      $('manager').addEventListener('change', updateMissing);
+      $('btnReload').addEventListener('click', () => loadOptions().catch((err) => toast(err.message, true)));
+
+      await KO.init('test');
+      await Promise.all([loadOptions(), loadGameData()]);
+      startPolling();
+    })();
+  </script>
+</body>
+</html>

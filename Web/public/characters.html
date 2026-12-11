@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Eşleştirme</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Oyun hesabı · Sunucu · Karakter · Proxy</div>
+        <h1>Eşleştirme</h1>
+        <p>Oyun hesabı, sunucu, karakter ve proxy eşleştir. Sunucu ve karakter isteğe bağlıdır: yalnız hesap - proxy eşleştirmesi yapılabilir,
+          karakter ve sunucu oyuna girdikten sonra karakter panelinden de eşleştirilebilir.</p>
+      </div>
+      <button id="btnNew" class="btn btn-primary" type="button">Yeni eşleştirme</button>
+    </div>
+
+    <div class="card">
+      <div class="filters">
+        <label class="field wide">Ara <input id="fSearch" placeholder="Karakter, oyun hesabı, not"></label>
+        <label class="field">Sunucu <select id="fServer"></select></label>
+        <label class="field">Durum
+          <select id="fLoaded">
+            <option value="">Tümü</option>
+            <option value="loaded">Manager'da yüklü</option>
+            <option value="idle">Yüklü değil</option>
+          </select>
+        </label>
+      </div>
+      <div class="filters-foot">
+        <span id="summary" class="muted small"></span>
+        <button id="btnClear" class="btn btn-sm" type="button">Filtreleri temizle</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Karakter</th>
+              <th>Oyun hesabı</th>
+              <th>Sunucu</th>
+              <th>Varsayılan proxy</th>
+              <th>Manager</th>
+              <th>Aşama</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <template id="characterFormTpl">
+    <label class="field">Oyun hesabı <select name="gameAccountId"></select></label>
+    <div class="row-2">
+      <label class="field">Sunucu <select name="serverId"></select></label>
+      <label class="field">Karakter adı <input name="name" maxlength="32" autocomplete="off" placeholder="Boş: yalnız hesap eşleştirmesi"></label>
+    </div>
+    <label class="field" data-bulk>Ek karakterler <textarea name="bulk" rows="3" placeholder="Aynı hesap ve sunucuya birden fazla karakter eklemek için her satıra bir isim (opsiyonel)"></textarea></label>
+    <label class="field">Varsayılan proxy <select name="proxyId"></select></label>
+    <label class="field">Not <textarea name="note" rows="2" maxlength="500"></textarea></label>
+    <div class="hint">Oyun hesabı ya da karakter adından en az biri gerekir. Karakter Manager'a yüklüyse adı ve sunucusu değiştirilemez; önce kaldırın.</div>
+  </template>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="characters.js"></script>
+</body>
+</html>

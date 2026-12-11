@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Pazarlar</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tooltip.css">
+  <link rel="stylesheet" href="character.css">
+  <link rel="stylesheet" href="market.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page wide">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow" id="mkManager">Pazarlar</div>
+        <h1 id="mkTitle">Pazarlar</h1>
+        <p id="mkSub" class="muted">Yükleniyor…</p>
+      </div>
+      <a class="btn" id="mkBack" href="/live.html">← Karakter paneli</a>
+    </div>
+
+    <div class="mk-layout">
+      <!-- Sol: çevredeki pazarlar ve tüm eşyalar (arama) -->
+      <section class="cp-window mk-board">
+        <div class="cp-title">Çevredeki pazarlar <span class="cp-fill"></span><span class="muted small" id="mkCount"></span></div>
+        <div class="cp-body">
+          <div class="mk-toolbar">
+            <div class="cp-tabs" id="mkTabs">
+              <button class="active" data-tab="sell">Satış pazarları</button>
+              <button data-tab="buy">Alış pazarları</button>
+              <button data-tab="items">Tüm eşyalar</button>
+            </div>
+            <input type="search" id="mkSearch" class="cp-input" placeholder="Eşya, oyuncu ya da başlık ara…" autocomplete="off">
+          </div>
+          <div id="mkList" class="mk-list"></div>
+          <div class="muted small mk-note">Pazarlar oyuncu bölgeye girdikçe listelenir. Vitrin (4/8 eşya, fiyatsız) 10 m içindeki pazarlar için
+            sırayla otomatik istenir; adet ve fiyatlı tam liste satış pazarına gidilip açılınca gelir ve bu sayfada hatırlanır.</div>
+        </div>
+      </section>
+
+      <div class="mk-side">
+        <!-- Ziyaret edilen satış pazarı -->
+        <section class="cp-window">
+          <div class="cp-title">Açık pazar <span class="cp-fill"></span><span class="muted small" id="mkVisitStatus"></span></div>
+          <div class="cp-body" id="mkVisit"></div>
+        </section>
+
+        <!-- Kendi satış pazarı -->
+        <section class="cp-window">
+          <div class="cp-title">Kendi pazarım <span class="cp-fill"></span><span class="muted small" id="mkOwnStatus"></span></div>
+          <div class="cp-body" id="mkOwn"></div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="ui-socket.js"></script>
+  <script src="tooltip.js"></script>
+  <script src="market.js"></script>
+</body>
+</html>

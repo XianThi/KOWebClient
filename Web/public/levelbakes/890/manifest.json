@@ -1,0 +1,103 @@
+{
+  "renderPolicy": "Orthographic terrain/OPD; water uses source diffuse RGB as static map material; no perspective reflection/HDR",
+  "format": "KOWebMap",
+  "version": 1,
+  "zoneId": 890,
+  "name": "dungeon_defense",
+  "bounds": {
+    "minX": 0,
+    "minZ": 0,
+    "maxX": 256.0,
+    "maxZ": 256.0
+  },
+  "coordinates": {
+    "up": "Y",
+    "units": "metres",
+    "imageLeft": "minX",
+    "imageTop": "maxZ"
+  },
+  "image": {
+    "width": 2048,
+    "height": 2048,
+    "full": "890.png",
+    "tileSize": 1024,
+    "maxLevel": 1,
+    "tiles": "tiles/{level}/{x}_{y}.png",
+    "quality": "compact",
+    "pixelRatioToOriginal": 0.015625
+  },
+  "navigation": {
+    "file": "navigation.bin",
+    "sha256": "fed23d2ab025f1654e0e17985616459299c5b268ba4d0652c238a5726eafb893",
+    "overlay": "navigation.png",
+    "cell": 2.0,
+    "radius": 0.44999998807907104,
+    "height": 1.7999999523162842,
+    "step": 0.3499999940395355,
+    "slope": 45.0,
+    "nodes": 12751,
+    "edges": 88016,
+    "algorithm": "A*; shortest 3D distance on baked 8-neighbour layered graph; no unsafe smoothing",
+    "endpointSnapMax": 3
+  },
+  "collision": {
+    "file": "collision.obj",
+    "triangles": 3552,
+    "sources": [
+      {
+        "role": "terrain",
+        "path": "D:\\StudyProject\\Zones\\dungeon_defense.gtd",
+        "sha256": "f0085286d27605d6e0741bfda1a7c24693b8e6225a403befc8a7496c58add485"
+      },
+      {
+        "role": "OPD aggregate collision",
+        "path": "D:\\StudyProject\\Zones\\dungeon_defense.opd",
+        "sha256": "d507d56ac9dc64bb2425283ef2b9be265dbf56e2ea22824bcf6078c9a06205ae",
+        "firstTriangle": 0,
+        "triangles": 3516
+      },
+      {
+        "role": "OPDEXT conservative collision union",
+        "path": "D:\\StudyProject\\Zones\\dungeon_defense.opdext",
+        "sha256": "7546502c30482a4b318263641b4cfcd16f2415bafefb3d375bc102d664ca04ba",
+        "firstTriangle": 3516,
+        "triangles": 36
+      }
+    ]
+  },
+  "policy": {
+    "OPDEXT": "Conservative union; extension/climb game rules are not inferred",
+    "water": "Geometric collision only; swimming/zone event permissions not inferred",
+    "layers": "Terrain and slope-valid collision surfaces; XZ selects lowest surface by default. Optional Y selects a deck.",
+    "dynamic": "Static snapshot; moving actors and runtime gates require a new bake",
+    "sourceEdit": "Aggregate collision is independent of visual object edits; rebake does not invent ownership"
+  },
+  "previewLoad": "DX11 / hardware / 2627 sprite pass | 102018 vertex / 87856 triangle | N3PP zone: 890 | Sky: 10.000000h",
+  "bakeProvenance": {
+    "studioSHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "zonesTableSHA256": "af04fca96fda6eb82517ed6c3d6b51d9bb16d07abbbac0a43669d8189b12f19d",
+    "pixels": 16384,
+    "renderedFromScene": true,
+    "packagedBySHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "renderSourceZoneId": 890
+  },
+  "imageCompaction": {
+    "mode": "WIC reuse existing baked pyramid",
+    "sourcePixels": 16384,
+    "effectivePixels": 2048,
+    "requestedPixels": 2048,
+    "sceneRendered": false,
+    "navigationRebuilt": false,
+    "previousImage": {
+      "width": 16384,
+      "height": 16384,
+      "full": "890.png",
+      "tileSize": 1024,
+      "maxLevel": 4,
+      "tiles": "tiles/{level}/{x}_{y}.png"
+    },
+    "sourceImageSHA256": "584707beaf95e773434cb2bc5a0ee3a8c0eb7ae430ce1c0c9f5a517957653e6b",
+    "imageGroup": "584707beaf95e773434c-2048",
+    "producerKey": "890"
+  }
+}

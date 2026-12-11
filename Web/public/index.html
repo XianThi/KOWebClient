@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="side-title">Manager'lar</div>
+      <ul id="managerList" class="manager-list"></ul>
+      <div id="noManagers" class="muted pad">Henüz bağlı Manager yok.</div>
+    </aside>
+
+    <main id="main" class="main">
+      <div id="emptyState" class="empty">Soldan bir Manager seçin.</div>
+
+      <section id="managerView" hidden>
+        <div class="manager-head">
+          <div>
+            <h1 id="mName"></h1>
+            <div id="mMeta" class="muted"></div>
+          </div>
+          <div class="head-actions">
+            <button id="btnForget" class="btn btn-ghost" hidden>Listeden kaldır</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Karakterler <span id="playerUsage" class="muted small"></span></h2>
+            <form id="addPlayerForm" class="inline-form" hidden>
+              <select id="characterSelect" required></select>
+              <button class="btn btn-primary" type="submit">Manager'a yükle</button>
+            </form>
+          </div>
+
+          <div id="serverBar" class="servers" hidden>
+            <label id="proxyField" hidden>Proxy
+              <select id="proxySelect"><option value="">Karakterin varsayılanı</option></select>
+            </label>
+            <span class="hint">Login/Game adresleri karakterin eşleştirildiği sunucudan alınır.</span>
+          </div>
+
+          <fieldset id="manualBar" hidden>
+            <legend>Manuel (eşleştirmesiz oyuncu · yalnız admin)</legend>
+            <div class="servers" style="margin:0">
+              <input id="manualName" placeholder="Oyuncu adı" autocomplete="off">
+              <button id="btnManualAdd" class="btn btn-sm" type="button">Ekle</button>
+              <label>Login <input id="loginHost" placeholder="IP"> <input id="loginPort" class="port" placeholder="Port"></label>
+              <label>Game <input id="gameHost" placeholder="IP"> <input id="gamePort" class="port" placeholder="Port"></label>
+            </div>
+          </fieldset>
+
+          <div class="table-wrap">
+            <table class="players">
+              <thead>
+                <tr>
+                  <th>Ad</th>
+                  <th>Sunucu</th>
+                  <th>Aşama</th>
+                  <th>Login</th>
+                  <th>Game</th>
+                  <th>Proxy</th>
+                  <th class="num">Alınan / Gönderilen</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="playerRows"></tbody>
+            </table>
+            <div id="noPlayers" class="muted pad">Oyuncu yok.</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div id="commandCard" class="card">
+            <div class="card-head"><h2>Komut</h2></div>
+            <form id="commandForm" class="command-form">
+              <select id="commandSelect"></select>
+              <div id="commandDesc" class="muted small"></div>
+              <div id="commandArgs" class="command-args"></div>
+              <details>
+                <summary class="small">JSON argüman (opsiyonel, alanların yerine geçer)</summary>
+                <textarea id="commandJson" rows="3" placeholder='{"name":"test"}'></textarea>
+              </details>
+              <button class="btn" type="submit">Gönder</button>
+            </form>
+            <pre id="commandResult" class="result"></pre>
+          </div>
+
+          <div id="logsCard" class="card logs-card">
+            <div class="card-head">
+              <h2>Loglar</h2>
+              <div class="inline-form">
+                <input id="logFilter" placeholder="Filtre">
+                <button id="btnClearLogs" class="btn btn-ghost" type="button">Temizle</button>
+              </div>
+            </div>
+            <div id="logs" class="logs"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="ui-socket.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

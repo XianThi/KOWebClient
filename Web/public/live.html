@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Karakter tablosu</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tooltip.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page wide">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Canlı genel bakış</div>
+        <h1>Karakter tablosu</h1>
+        <p>Aktif Manager'larda oyunda olan karakterler. Başlığa tıklayarak artan / azalan sırala.</p>
+      </div>
+      <button id="btnRefresh" class="btn" type="button">Şimdi yenile</button>
+    </div>
+
+    <div id="managerTabs" class="tabs"></div>
+
+    <div class="card" id="bossRadarCard" style="margin-bottom:14px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+        <div>
+          <b>Boss Radarı &amp; Respawn Takipçisi</b>
+          <span id="bossRadarSummary" class="muted small" style="margin-left:8px">Yükleniyor...</span>
+        </div>
+        <form id="bossManualForm" class="inline-form" style="gap:6px;flex-wrap:wrap">
+          <input id="bossNameInput" list="bossDbList" placeholder="Boss adı (ör: Talos)" style="width:165px" required>
+          <datalist id="bossDbList"></datalist>
+          <input id="bossZoneInput" placeholder="Bölge (opsiyonel)" style="width:125px">
+          <button class="btn btn-sm" type="submit">Ölüm Ekle</button>
+        </form>
+      </div>
+      <div id="bossLiveList" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
+      <div id="bossTrackedList" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <div class="filters">
+        <label class="field wide">Ara <input id="fSearch" placeholder="Karakter, server, kanal, durum veya hedef"></label>
+        <label class="field">Manager <select id="fManager"></select></label>
+        <label class="field">Server <select id="fServer" data-key="serverName"></select></label>
+        <label class="field">Kanal <select id="fZone" data-key="zone"></select></label>
+        <label class="field">Irk <select id="fRace" data-key="race"></select></label>
+        <label class="field">Sınıf <select id="fClass" data-key="class"></select></label>
+      </div>
+      <div class="filters" style="margin-top:12px">
+        <div class="field">Level <div class="range" data-range="level"></div></div>
+        <div class="field">Üzerindeki Noah <div class="range" data-range="gold"></div></div>
+        <div class="field">Envanter boş yer <div class="range" data-range="invFree"></div></div>
+        <div class="field">Banka boş yer <div class="range" data-range="bankFree"></div></div>
+        <div class="field">Bankadaki Noah <div class="range" data-range="bankGold"></div></div>
+      </div>
+      <div class="filters-foot">
+        <div class="inline-form" style="gap:18px">
+          <label class="check"><input id="fGroup" type="checkbox" checked> Manager'a göre grupla</label>
+        </div>
+        <button id="btnClear" class="btn btn-sm" type="button">Filtreleri temizle</button>
+      </div>
+    </div>
+
+    <div id="summary" class="muted small" style="margin:-6px 0 8px"></div>
+    <p class="hint" style="margin:0 0 12px">Online süresi mevcut oyun oturumudur. Level yanında EXP yüzdesi gösterilir. Envanter ve banka boş / toplam olarak, ağırlık doluluk yüzdesiyle gösterilir.
+      Renkler: yeşil iyi, sarı azalıyor, turuncu düşük, kırmızı kritik. RPR yüzdesi ekipmanın kalan dayanıklılığıdır. Karakter adına tıklayarak tüm verileri açabilirsiniz. Banka son açılıştaki görüntüdür.</p>
+
+    <div class="card" style="padding:0">
+      <div class="table-wrap">
+        <table class="data chars">
+          <thead id="charHead"></thead>
+          <tbody id="charRows"></tbody>
+        </table>
+      </div>
+    </div>
+    <div id="lastUpdate" class="muted small"></div>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="tooltip.js"></script>
+  <script src="item-rules.js"></script>
+  <script src="item-windows.js"></script>
+  <script src="ui-socket.js"></script>
+  <script src="live.js"></script>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Sunucular</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .section-gap { margin-top: 24px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 4px; }
+    .form-section {
+      border: 1px solid var(--border, #2a2f3a);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin: 10px 0;
+    }
+    .form-section legend {
+      padding: 0 6px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted, #9aa4b2);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    .mod-box {
+      border: 1px solid var(--border, #2a2f3a);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-top: 8px;
+    }
+    .mod-params { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--border, #2a2f3a); }
+    .probe-out {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.28);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      white-space: pre-wrap;
+      max-height: 280px;
+      overflow: auto;
+    }
+    .probe-ok { border-left: 3px solid #2ecc71; }
+    .probe-err { border-left: 3px solid #e74c3c; }
+    @media (max-width: 720px) { .row-3 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page">
+    <!-- ==================== OYUN SUNUCULARI ==================== -->
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Protokol profilleri · Kripto · Modüller</div>
+        <h1>Oyun Sunucuları</h1>
+        <p>Farklı Knight Online sürümleri (USKO, 1298/1299 PVP vb.) için Login/Game adreslerini,
+          kripto/JvCryption anahtarlarını ve opsiyonel modülleri (X3, Captcha, OTP) sunucu bazında tanımlayın.</p>
+      </div>
+      <div class="inline-form">
+        <button id="btnNewGameServer" class="btn btn-primary" type="button">Yeni oyun sunucusu</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Sunucu</th>
+              <th>Protokol</th>
+              <th>Login / Game</th>
+              <th>Kripto &amp; Modüller</th>
+              <th>Durum</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="gameServerRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ==================== YARDIMCI SERVİSLER (HAVUZ) ==================== -->
+    <div class="page-head section-gap">
+      <div>
+        <div class="eyebrow">Global yardımcı havuzu (opsiyonel)</div>
+        <h2>X3 &amp; Captcha Servis Havuzu</h2>
+        <p>Modül kaynağı <strong>Havuz</strong> olarak seçili sunucular, buradaki aktif <strong>X3 Server</strong> ve
+          <strong>Captcha</strong> servislerini sırayla kullanır.</p>
+      </div>
+      <div class="inline-form">
+        <select id="serviceFilter">
+          <option value="">Tüm türler</option>
+          <option value="x3">X3 Server</option>
+          <option value="captcha">Captcha</option>
+        </select>
+        <button id="btnNewServiceServer" class="btn" type="button">Yeni yardımcı servis</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Tür</th>
+              <th>Adres</th>
+              <th>Not</th>
+              <th>Durum</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="serviceServerRows"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <!-- Oyun Sunucusu Formu -->
+  <template id="gameServerFormTpl">
+    <div class="row-2">
+      <label class="field">Sunucu adı
+        <input name="name" required maxlength="64" autocomplete="off" placeholder="Örn: Myko Retro 1298">
+      </label>
+      <label class="field">Protokol profili (şablon)
+        <select name="protocol"></select>
+      </label>
+    </div>
+    <div class="hint" data-profile-desc></div>
+
+    <fieldset class="form-section">
+      <legend>Login &amp; Game Slotları</legend>
+      <div class="row-3">
+        <label class="field">Login IP / Host
+          <input name="loginHost" required maxlength="255" spellcheck="false" placeholder="127.0.0.1">
+        </label>
+        <label class="field">Login Port <span class="muted small">(0 = tara)</span>
+          <input name="loginPort" type="number" min="0" max="65535" value="15100">
+        </label>
+        <label class="field">İstemci Sürümü <span class="muted small">(0 = kontrol yok)</span>
+          <input name="clientVersion" type="number" min="0" max="65535" value="1298">
+        </label>
+      </div>
+      <div class="row-3">
+        <label class="field">Game IP Kaynağı
+          <select name="gameHostMode">
+            <option value="from_lobby">Lobiden al (F5 listesi)</option>
+            <option value="fixed">Sabit Game IP kullan</option>
+          </select>
+        </label>
+        <label class="field">Game IP <span class="muted small" data-game-host-hint>(opsiyonel)</span>
+          <input name="gameHost" maxlength="255" spellcheck="false" placeholder="Boş: lobiden alınır">
+        </label>
+        <label class="field">Game Port
+          <input name="gamePort" type="number" min="1" max="65535" required value="15001">
+        </label>
+      </div>
+      <div class="row-3" style="margin-top:8px">
+        <label class="field">Taşıma (Transport)
+          <select name="transportMode">
+            <option value="tcp">Doğrudan TCP</option>
+            <option value="ws_resume_v1">WSS Köprü (KoResumeLink ?v=1)</option>
+            <option value="ws_raw">WSS / WS Ham İkili</option>
+          </select>
+        </label>
+        <label class="field" data-ws-params>WS/WSS Taban Adresi
+          <input name="wsBaseUrl" maxlength="255" spellcheck="false" placeholder="wss://play.mykoretro.com/tcp">
+        </label>
+        <label class="field" data-ws-params>Origin <span class="muted small">(boş = otomatik)</span>
+          <input name="wsOrigin" maxlength="255" spellcheck="false" placeholder="https://play.mykoretro.com">
+        </label>
+      </div>
+      <div class="hint" data-ws-params>Bağlantı adresi <code>&lt;taban&gt;/&lt;hedef-ip&gt;/&lt;port&gt;</code> biçiminde kurulur (KoResumeLink v1 için sonuna <code>?v=1</code> eklenir). Örn: Login IP = <code>127.0.0.1</code>, Port = <code>15100</code>.</div>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend>Kripto &amp; Kimlik Doğrulama</legend>
+      <div class="row-3">
+        <label class="field">Lobi Şifreleme
+          <select name="cryptoLobby">
+            <option value="none">Şifresiz (Plaintext)</option>
+            <option value="aes_f2">AES-CBC (OP_KEY_REQ F2)</option>
+          </select>
+        </label>
+        <label class="field">Oyun Şifreleme
+          <select name="cryptoGame">
+            <option value="jvcryption">JvCryption (Legacy XOR)</option>
+            <option value="aes_2b">AES-CBC (WIZ_VERSION_CHECK 2B)</option>
+            <option value="none">Şifresiz (Plaintext)</option>
+          </select>
+        </label>
+        <label class="field">0x42 LZF Başlığı
+          <select name="compressHeader">
+            <option value="8">8 bayt (1298 / Klasik)</option>
+            <option value="12">12 bayt (Modern USKO)</option>
+          </select>
+        </label>
+      </div>
+      <div class="row-2" data-jv-keys>
+        <label class="field">JvCryption Private Key (16 hex / 8 bayt)
+          <input name="privateKeyHex" maxlength="24" spellcheck="false" placeholder="5634129078563412">
+        </label>
+        <label class="field">Sabit Public Key <span class="muted small">(boş = 2B'den dinamik)</span>
+          <input name="publicKeyHex" maxlength="24" spellcheck="false" placeholder="Opsiyonel (16 hex)">
+        </label>
+      </div>
+      <div class="row-2">
+        <label class="field">Şifre Biçimi
+          <select name="passwordMode">
+            <option value="plain">Düz metin (Plain)</option>
+            <option value="pw_token">PW-TOKEN (USKO)</option>
+          </select>
+        </label>
+        <label class="check" style="align-self:end;padding-bottom:6px">
+          <input name="autoKickOnline" type="checkbox"> Hesap oyundaysa eski oturumu düşür (WIZ_KICKOUT)
+        </label>
+      </div>
+    </fieldset>
+
+    <fieldset class="form-section">
+      <legend>Opsiyonel Modüller</legend>
+
+      <div class="mod-box">
+        <label class="check"><input name="x3Enabled" type="checkbox"> <strong>X3 (XignCode)</strong> modülünü aktif et</label>
+        <div class="mod-params" data-x3-params hidden>
+          <div class="row-3">
+            <label class="field">Kaynak
+              <select name="x3Source">
+                <option value="pool">Global X3 Havuzu</option>
+                <option value="custom">Özel IP:Port</option>
+              </select>
+            </label>
+            <label class="field" data-x3-custom>X3 IP
+              <input name="x3Host" maxlength="45" spellcheck="false" placeholder="127.0.0.1">
+            </label>
+            <label class="field" data-x3-custom>X3 Port
+              <input name="x3Port" type="number" min="1" max="65535" value="49000">
+            </label>
+          </div>
+          <label class="field">X3 Protokol Sürümü
+            <input name="x3Version" type="number" min="1" max="999" value="1">
+          </label>
+        </div>
+      </div>
+
+      <div class="mod-box">
+        <label class="check"><input name="captchaEnabled" type="checkbox"> <strong>Captcha (OCR)</strong> modülünü aktif et</label>
+        <div class="mod-params" data-captcha-params hidden>
+          <div class="row-3">
+            <label class="field">Kaynak
+              <select name="captchaSource">
+                <option value="pool">Global Captcha Havuzu</option>
+                <option value="custom">Özel Host:Port</option>
+              </select>
+            </label>
+            <label class="field" data-captcha-custom>Captcha Host
+              <input name="captchaHost" maxlength="255" spellcheck="false" placeholder="127.0.0.1">
+            </label>
+            <label class="field" data-captcha-custom>Captcha Port
+              <input name="captchaPort" type="number" min="1" max="65535" value="3000">
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="mod-box">
+        <label class="check"><input name="otpEnabled" type="checkbox"> <strong>OTP</strong> doğrulamasını aktif et</label>
+      </div>
+    </fieldset>
+
+    <div class="row-2">
+      <label class="check"><input name="enabled" type="checkbox" checked> Sunucu aktif</label>
+      <div style="text-align:right">
+        <button type="button" class="btn btn-sm" data-btn-probe>Test bağlantısı at</button>
+      </div>
+    </div>
+    <div data-probe-box hidden></div>
+
+    <label class="field">Not <textarea name="note" rows="2" maxlength="500"></textarea></label>
+  </template>
+
+  <!-- Yardımcı Servis Formu -->
+  <template id="serviceFormTpl">
+    <label class="field">Tür
+      <select name="type">
+        <option value="x3">X3 Server</option>
+        <option value="captcha">Captcha</option>
+      </select>
+    </label>
+    <div class="row-2">
+      <label class="field">IP <input name="host" required maxlength="45" spellcheck="false" placeholder="Örn: 127.0.0.1"></label>
+      <label class="field">Port <input name="port" type="number" min="1" max="65535" required></label>
+    </div>
+    <div class="hint" data-port-hint></div>
+    <label class="check"><input name="enabled" type="checkbox" checked> Aktif</label>
+    <label class="field">Not <textarea name="note" rows="2" maxlength="500"></textarea></label>
+  </template>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="servers.js"></script>
+</body>
+</html>

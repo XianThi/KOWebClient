@@ -1,0 +1,103 @@
+{
+  "renderPolicy": "Orthographic terrain/OPD; water uses source diffuse RGB as static map material; no perspective reflection/HDR",
+  "format": "KOWebMap",
+  "version": 1,
+  "zoneId": 750,
+  "name": "Itemzone_a",
+  "bounds": {
+    "minX": 0,
+    "minZ": 0,
+    "maxX": 2048.0,
+    "maxZ": 2048.0
+  },
+  "coordinates": {
+    "up": "Y",
+    "units": "metres",
+    "imageLeft": "minX",
+    "imageTop": "maxZ"
+  },
+  "image": {
+    "width": 2048,
+    "height": 2048,
+    "full": "750.png",
+    "tileSize": 1024,
+    "maxLevel": 1,
+    "tiles": "tiles/{level}/{x}_{y}.png",
+    "quality": "compact",
+    "pixelRatioToOriginal": 0.015625
+  },
+  "navigation": {
+    "file": "navigation.bin",
+    "sha256": "c67e6f0792aaa603804aed56d52c66853332c8b1bdc8adafb892b4cc37f171d6",
+    "overlay": "navigation.png",
+    "cell": 2.0,
+    "radius": 0.44999998807907104,
+    "height": 1.7999999523162842,
+    "step": 0.3499999940395355,
+    "slope": 45.0,
+    "nodes": 972691,
+    "edges": 7547940,
+    "algorithm": "A*; shortest 3D distance on baked 8-neighbour layered graph; no unsafe smoothing",
+    "endpointSnapMax": 3
+  },
+  "collision": {
+    "file": "collision.obj",
+    "triangles": 30887,
+    "sources": [
+      {
+        "role": "terrain",
+        "path": "D:\\StudyProject\\Zones\\itemzone_a.gtd",
+        "sha256": "c3e76a6a190ecfd58987f7e679c412cdcae48da7c2a9343bc7cfe3e4a160d240"
+      },
+      {
+        "role": "OPD aggregate collision",
+        "path": "D:\\StudyProject\\Zones\\itemzone_a.opd",
+        "sha256": "af7b991891ed52ba57f053f43ff9b0828eb65bdedee6afffbcd29098a73b807c",
+        "firstTriangle": 0,
+        "triangles": 29147
+      },
+      {
+        "role": "OPDEXT conservative collision union",
+        "path": "D:\\StudyProject\\Zones\\itemzone_a.opdext",
+        "sha256": "ed41f156f6c0a99f58d0b9bae9ee05529add511bd7e085c4276711da7405b7e7",
+        "firstTriangle": 29147,
+        "triangles": 1740
+      }
+    ]
+  },
+  "policy": {
+    "OPDEXT": "Conservative union; extension/climb game rules are not inferred",
+    "water": "Geometric collision only; swimming/zone event permissions not inferred",
+    "layers": "Terrain and slope-valid collision surfaces; XZ selects lowest surface by default. Optional Y selects a deck.",
+    "dynamic": "Static snapshot; moving actors and runtime gates require a new bake",
+    "sourceEdit": "Aggregate collision is independent of visual object edits; rebake does not invent ownership"
+  },
+  "previewLoad": "DX11 / hardware / 2627 sprite pass | 1442389 vertex / 835371 triangle | N3PP zone: 750 | Sky: 12.000000h\r\nKaynak bulunamadi: object/obj_war_duntree01_po.n3pmesh\r\nKaynak bulunamadi: object/obj_war_duntree01_ip01.n3pmesh\r\nKaynak bulunamadi: object/obj_war_duntree01_ip02.n3pmesh\r\nKaynak bulunamadi: object/obj_war_duntree01_ip00.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_base.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_obj.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_base.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_obj.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_base.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_obj.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_base.n3pmesh\r\nKaynak bulunamadi: object/marse_goldd_obj.n3pmesh",
+  "bakeProvenance": {
+    "studioSHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "zonesTableSHA256": "af04fca96fda6eb82517ed6c3d6b51d9bb16d07abbbac0a43669d8189b12f19d",
+    "pixels": 16384,
+    "renderedFromScene": true,
+    "packagedBySHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "renderSourceZoneId": 750
+  },
+  "imageCompaction": {
+    "mode": "WIC reuse existing baked pyramid",
+    "sourcePixels": 16384,
+    "effectivePixels": 2048,
+    "requestedPixels": 2048,
+    "sceneRendered": false,
+    "navigationRebuilt": false,
+    "previousImage": {
+      "width": 16384,
+      "height": 16384,
+      "full": "750.png",
+      "tileSize": 1024,
+      "maxLevel": 4,
+      "tiles": "tiles/{level}/{x}_{y}.png"
+    },
+    "sourceImageSHA256": "41d3dab2eb50fe26888036bf4974d41fe52961bc1eeac2d81e6e25eed819c138",
+    "imageGroup": "41d3dab2eb50fe268880-2048",
+    "producerKey": "750"
+  }
+}

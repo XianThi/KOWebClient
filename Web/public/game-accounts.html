@@ -1,0 +1,733 @@
+<!doctype html>
+<html lang="tr">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Hesaplar</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">Oyun giriş hesapları</div>
+        <h1>Hesaplar</h1>
+        <p>Oyuna girişte kullanılacak account, şifre ve HWID bilgileri. Sunucu, kanal ve karakter isteğe bağlıdır;
+          boşsa girişte liste oyun sunucusundan alınıp Test sayfasında sorulur.</p>
+      </div>
+      <div class="inline-form">
+        <input id="search" placeholder="Ara (account, label, HWID, sunucu, karakter)">
+        <button id="btnAutoReg" class="btn" type="button">Oto Kayıt (MykoRetro)</button>
+        <button id="btnNew" class="btn btn-primary" type="button">Yeni hesap</button>
+      </div>
+    </div>
+
+    <div class="card" id="autoRegCard" hidden style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px">
+        <div>
+          <strong>Toplu Yarı-Otomatik Hesap Kayıt &amp; E-posta Doğrulama (temp.tf → mykoretro.com)</strong>
+          <div class="muted small">Oluşturmak istediğiniz ırk/job listesini ekleyin; her hesap için rastgele kullanıcı adı, şifre ve geçici e-posta alınır, CAPTCHA kodunu siz girersiniz, e-posta onayı ve hesap kaydı arka planda tamamlanır.</div>
+        </div>
+        <button id="btnAutoRegClose" class="btn btn-sm" type="button">Kapat</button>
+      </div>
+
+      <div class="row-3eq" style="margin-bottom:8px">
+        <label class="field">Sunucu (opsiyonel) <select id="regServer"><option value="">Seçilmedi</option></select></label>
+        <label class="field">Manager (oto karakter için) <select id="regManager"><option value="">Seçilmedi</option></select></label>
+        <label class="field">Oyun Proxy (Manager) <select id="regProxy"><option value="">Doğrudan</option></select></label>
+      </div>
+      <div class="row-2" style="margin-bottom:8px">
+        <label class="field">Kayıt Proxy (mykoretro.com) <select id="regRegisterProxy"><option value="">Doğrudan</option></select></label>
+        <label class="field">Mail Proxy (temp.tf) <select id="regMailProxy"><option value="">Doğrudan</option></select></label>
+      </div>
+      <div class="inline-form" style="gap:10px;flex-wrap:wrap;margin-bottom:10px">
+        <label class="check"><input id="regAutoInGame" type="checkbox"> Doğrulama sonrası seçilen Manager'da ırk &amp; job karakterini otomatik oluştur</label>
+      </div>
+
+      <div class="inline-form" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;padding:8px;border:1px solid var(--border,#334155);border-radius:6px">
+        <label class="field" style="min-width:120px">Irk
+          <select id="regNation">
+            <option value="1">Karus</option>
+            <option value="2">El Morad</option>
+          </select>
+        </label>
+        <label class="field" style="min-width:120px">Job (Sınıf)
+          <select id="regJob">
+            <option value="warrior">Warrior</option>
+            <option value="rogue">Rogue</option>
+            <option value="mage">Mage</option>
+            <option value="priest">Priest</option>
+          </select>
+        </label>
+        <label class="field" style="width:90px">Adet
+          <input id="regCount" type="number" min="1" max="20" value="1">
+        </label>
+        <button id="btnQueueAdd" class="btn" type="button">+ Listeye Ekle</button>
+        <button id="btnQueueStart" class="btn btn-primary" type="button" disabled>Kuyruğu Başlat (0)</button>
+        <button id="btnQueueClear" class="btn btn-sm" type="button">Listeyi Temizle</button>
+      </div>
+
+      <div id="regCaptchaBox" hidden style="border:1px solid var(--border,#475569);border-radius:6px;padding:10px;margin-bottom:10px;background:rgba(15,23,42,.35)">
+        <div id="regActiveHeader" class="small" style="margin-bottom:8px;font-weight:600"></div>
+        <div class="inline-form" style="gap:10px;align-items:center;flex-wrap:wrap">
+          <img id="regCaptchaImg" alt="CAPTCHA" width="120" height="34" style="border:1px solid var(--border,#475569);border-radius:4px;background:#fff">
+          <button id="btnRegRefreshCap" class="btn btn-sm" type="button">↻ Yenile</button>
+          <input id="regCaptchaInput" placeholder="Görseldeki 5 karakter (Enter)" maxlength="5" autocomplete="off" style="width:200px">
+          <button id="btnRegSubmit" class="btn btn-primary" type="button">Kayıt Ol &amp; Sıradakine Geç</button>
+          <button id="btnRegSkip" class="btn btn-sm" type="button">Atla</button>
+        </div>
+        <div id="regError" class="small" style="color:#f87171;margin-top:6px"></div>
+      </div>
+
+      <div class="table-wrap" id="regQueueWrap" hidden>
+        <table class="data">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Irk / Job</th>
+              <th>Hesap / Şifre</th>
+              <th>Geçici E-posta</th>
+              <th>Durum</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="regQueueRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Account</th>
+              <th>Şifre</th>
+              <th>HWID</th>
+              <th>Sunucu / Kanal / Karakter</th>
+              <th>Açıklama</th>
+              <th>Durum</th>
+              <th>Eklenme</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <template id="formTpl">
+    <div class="row-2">
+      <label class="field">Account <input name="account" required maxlength="64" autocomplete="off"
+          spellcheck="false"></label>
+      <label class="field">Şifre
+        <span class="input-with-btn">
+          <input name="password" type="password" required maxlength="128" autocomplete="new-password">
+          <button type="button" class="btn btn-sm" data-toggle-password>Göster</button>
+        </span>
+      </label>
+    </div>
+    <label class="field">HWID
+      <span class="input-with-btn">
+        <input name="hwid" class="ep" required maxlength="35" spellcheck="false" autocomplete="off"
+          pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{16}"
+          title="8-4-4-16 hex karakter: xxxxxxxx-xxxx-xxxx-xxxxxxxxxxxxxxxx">
+        <button type="button" class="btn btn-sm" data-new-hwid title="Yeni rastgele HWID üret">↻ Yenile</button>
+      </span>
+    </label>
+    <div class="hint">Biçim: 8-4-4-16 hex (0-9, a-f), toplam 35 karakter.</div>
+    <label class="field">User-Agent
+      <span class="input-with-btn">
+        <input name="useragent" class="ep" required maxlength="128" spellcheck="false" autocomplete="off"
+          pattern="^[\w\-\.\+\/]+$" title="Geçerli bir User-Agent stringi">
+        <button type="button" class="btn btn-sm" data-new-useragent title="Yeni rastgele User-Agent üret">↻
+          Yenile</button>
+      </span>
+    </label>
+    <div class="hint">Biçim: 8-4-4-16 hex (0-9, a-f), toplam 35 karakter.</div>
+    <fieldset>
+      <legend>İlişkilendirme (boş bırakılan girişte sorulur)</legend>
+      <div class="row-3eq">
+        <label class="field">Sunucu <input name="serverName" maxlength="64" placeholder="Örn: Ares"></label>
+        <label class="field">Kanal <input name="channelName" maxlength="64" placeholder="Örn: Ares 1"></label>
+        <label class="field">Karakter <input name="characterName" maxlength="32" placeholder="Karakter adı"></label>
+      </div>
+    </fieldset>
+    <label class="field">Label <input name="label" maxlength="64" placeholder="Örn: Farm-1"></label>
+    <label class="field">Açıklama <textarea name="description" rows="2" maxlength="500"></textarea></label>
+    <label class="check"><input name="isActive" type="checkbox" checked> Aktif</label>
+  </template>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script>
+    'use strict';
+    (async () => {
+      const { $, escapeHtml, api, toast, formatDate } = KO;
+      let accounts = [];
+      const revealed = new Set();
+
+      // Sunucu veritabanında olmayan bir HWID üretir.
+      async function newHwid(form) {
+        const button = form.querySelector('[data-new-hwid]');
+        button.disabled = true;
+        try {
+          form.hwid.value = (await api('GET', '/api/admin/game-accounts/new-hwid')).hwid;
+          form.hwid.classList.remove('invalid');
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          button.disabled = false;
+        }
+      }
+      async function newUserAgent(form) {
+        const button = form.querySelector('[data-new-useragent]');
+        button.disabled = true;
+        try {
+          form.useragent.value = (await api('GET', '/api/admin/game-accounts/new-useragent')).useragent;
+          form.useragent.classList.remove('invalid');
+        } catch (err) {
+          toast(err.message, true);
+        } finally {
+          button.disabled = false;
+        }
+      }
+      function binding(g) {
+        const parts = [g.serverName, g.channelName, g.characterName].map((v) => v ? escapeHtml(v) : '<span class="muted">sor</span>');
+        return parts.join(' / ');
+      }
+
+      function render() {
+        const q = $('search').value.trim().toLowerCase();
+        const list = accounts.filter((g) => !q || [g.account, g.label, g.hwid, g.description, g.serverName, g.channelName, g.characterName, g.useragent]
+          .some((v) => (v || '').toLowerCase().includes(q)));
+        $('rows').innerHTML = list.map((g) => `
+          <tr data-id="${escapeHtml(g.id)}">
+            <td><strong class="text-gold">${escapeHtml(g.account)}</strong>${g.label ? `<div class="muted small">${escapeHtml(g.label)}</div>` : ''}</td>
+            <td class="ep">${revealed.has(g.id) ? escapeHtml(g.password) : '••••••••'}
+              <button class="btn btn-sm" data-action="reveal">${revealed.has(g.id) ? 'Gizle' : 'Göster'}</button></td>
+            <td class="ep nowrap">${escapeHtml(g.hwid)}</td>
+            <td class="small">${binding(g)}</td>
+            <td class="small">${escapeHtml(g.description) || '<span class="muted">-</span>'}</td>
+            <td>${g.isActive ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge">Pasif</span>'}</td>
+            <td class="small">${formatDate(g.createdAt)}</td>
+            <td class="actions">
+              <button class="btn btn-sm" data-action="edit">Düzenle</button>
+              <button class="btn btn-sm" data-action="toggle">${g.isActive ? 'Pasifleştir' : 'Aktifleştir'}</button>
+              <button class="btn btn-sm btn-danger" data-action="delete">Sil</button>
+            </td>
+          </tr>`).join('')
+          || `<tr><td colspan="8" class="muted">${accounts.length ? 'Aramaya uyan hesap yok.' : 'Henüz hesap eklenmedi.'}</td></tr>`;
+      }
+
+      async function load() {
+        accounts = await api('GET', '/api/admin/game-accounts');
+        render();
+      }
+
+      function openModal(account) {
+        return KO.modal({
+          title: account ? `Hesabı düzenle · ${account.account}` : 'Yeni hesap',
+          template: 'formTpl',
+          onOpen(form) {
+            form.account.value = account?.account || '';
+            form.password.value = account?.password || '';
+            form.hwid.value = account?.hwid || '';
+            if (!account) newHwid(form); // yeni kayıtta açılışta bir kez üretilir
+            form.label.value = account?.label || '';
+            form.description.value = account?.description || '';
+            form.serverName.value = account?.serverName || '';
+            form.channelName.value = account?.channelName || '';
+            form.characterName.value = account?.characterName || '';
+            form.isActive.checked = account ? account.isActive : true;
+            form.querySelector('[data-new-hwid]').addEventListener('click', () => newHwid(form));
+            form.querySelector('[data-new-useragent]').addEventListener('click', () => newUserAgent(form));
+            form.hwid.addEventListener('input', () => form.hwid.classList.remove('invalid'));
+            form.querySelector('[data-toggle-password]').addEventListener('click', (e) => {
+              const show = form.password.type === 'password';
+              form.password.type = show ? 'text' : 'password';
+              e.target.textContent = show ? 'Gizle' : 'Göster';
+            });
+          },
+          async onSubmit(form) {
+            const body = {
+              account: form.account.value,
+              password: form.password.value,
+              hwid: form.hwid.value,
+              label: form.label.value,
+              description: form.description.value,
+              serverName: form.serverName.value,
+              channelName: form.channelName.value,
+              characterName: form.characterName.value,
+              isActive: form.isActive.checked,
+            };
+            try {
+              if (account) await api('PUT', `/api/admin/game-accounts/${account.id}`, body);
+              else await api('POST', '/api/admin/game-accounts', body);
+            } catch (err) {
+              // HWID çakışması: kayıt yapılmaz, alan işaretlenir ve kullanıcıdan değiştirmesi istenir
+              if (/HWID/.test(err.message)) {
+                form.hwid.classList.add('invalid');
+                form.hwid.focus();
+                form.hwid.select();
+                toast(err.message, true);
+              }
+              throw err;
+            }
+            toast('Hesap kaydedildi');
+          },
+        }).then((r) => (r === null ? null : load()));
+      }
+
+      $('rows').addEventListener('click', async (e) => {
+        const button = e.target.closest('button[data-action]');
+        if (!button) return;
+        const account = accounts.find((g) => g.id === button.closest('tr').dataset.id);
+        if (!account) return;
+        try {
+          switch (button.dataset.action) {
+            case 'reveal':
+              if (revealed.has(account.id)) revealed.delete(account.id); else revealed.add(account.id);
+              return render();
+            case 'edit':
+              return openModal(account);
+            case 'toggle':
+              await api('PUT', `/api/admin/game-accounts/${account.id}`, { isActive: !account.isActive });
+              break;
+            case 'delete':
+              if (!(await KO.confirm(`${account.account} hesabı silinsin mi?`, { title: 'Hesabı sil', confirmText: 'Sil', danger: true }))) return;
+              await api('DELETE', `/api/admin/game-accounts/${account.id}`);
+              toast('Hesap silindi');
+              break;
+          }
+          await load();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+
+      $('search').addEventListener('input', render);
+      $('btnNew').addEventListener('click', () => openModal(null));
+
+      // ---- Toplu Yarı-Otomatik Hesap Kayıt Kuyruğu (manuel CAPTCHA)
+      const NATION_MAP = { 1: 'Karus', 2: 'El Morad' };
+      const JOB_MAP = { warrior: 'Warrior', rogue: 'Rogue', mage: 'Mage', priest: 'Priest' };
+      const PHASE_LABEL = {
+        queued: 'Sırada',
+        starting: 'Hazırlanıyor...',
+        awaiting_captcha: 'CAPTCHA bekleniyor',
+        submitting: 'Gönderiliyor...',
+        waiting_email: 'E-posta bekleniyor',
+        verifying_email: 'E-posta onaylanıyor...',
+        creating_character: 'Karakter oluşturuluyor...',
+        done: 'Tamamlandı',
+        skipped: 'Atlandı',
+        error: 'Hata',
+      };
+
+      const PENDING_STORAGE_KEY = 'ko_reg_pending_queue_v1';
+      let regQueue = []; // { localId, nation, job, sessionId, phase, account, password, email, error, captchaDataUrl, logs, gameAccountId }
+      let activeIdx = -1;
+      let regPollTimer = null;
+      let nextLocalId = 1;
+
+      function savePendingLocal() {
+        try {
+          const pending = regQueue.filter((q) => q.phase === 'queued').map((q) => ({ nation: q.nation, job: q.job }));
+          localStorage.setItem(PENDING_STORAGE_KEY, JSON.stringify(pending));
+        } catch { /* yoksay */ }
+      }
+
+      function loadPendingLocal() {
+        try {
+          const raw = JSON.parse(localStorage.getItem(PENDING_STORAGE_KEY) || '[]');
+          if (!Array.isArray(raw)) return [];
+          return raw.map((r) => ({
+            localId: nextLocalId++,
+            nation: Number(r.nation) === 2 ? 2 : 1,
+            job: JOB_MAP[r.job] ? r.job : 'warrior',
+            sessionId: '',
+            phase: 'queued',
+            account: '',
+            password: '',
+            email: '',
+            error: '',
+            captchaDataUrl: '',
+            logs: [],
+            gameAccountId: '',
+          }));
+        } catch { return []; }
+      }
+
+      async function restoreQueueFromServer() {
+        try {
+          const [serverSessions] = await Promise.all([
+            api('GET', '/api/register').catch(() => []),
+          ]);
+          const fromServer = (Array.isArray(serverSessions) ? serverSessions : []).map((s) => ({
+            localId: nextLocalId++,
+            nation: s.nation,
+            job: s.job,
+            sessionId: s.sessionId,
+            phase: s.phase,
+            account: s.account,
+            password: s.password,
+            email: s.email,
+            error: s.error || '',
+            captchaDataUrl: s.captchaDataUrl || '',
+            logs: Array.isArray(s.logs) ? s.logs : [],
+            gameAccountId: s.gameAccountId || '',
+          }));
+          const pendingLocal = loadPendingLocal();
+          regQueue = [...fromServer, ...pendingLocal];
+          // Aktif CAPTCHA bekleyen oturum varsa doğrudan odaklan
+          activeIdx = regQueue.findIndex((q) => q.phase === 'awaiting_captcha' && q.captchaDataUrl);
+          const hasActive = regQueue.some((q) => ['awaiting_captcha', 'waiting_email', 'verifying_email', 'creating_character', 'queued'].includes(q.phase));
+          if (hasActive) {
+            $('autoRegCard').hidden = false;
+            await loadAutoRegOptions();
+          }
+          renderQueue();
+          if (regQueue.some((q) => q.sessionId && ['waiting_email', 'verifying_email', 'creating_character'].includes(q.phase))) {
+            ensurePollLoop();
+          }
+        } catch { /* yoksay */ }
+      }
+
+      async function loadAutoRegOptions() {
+        try {
+          const [servers, proxies, managers] = await Promise.all([
+            api('GET', '/api/admin/servers').catch(() => []),
+            api('GET', '/api/proxies').catch(() => []),
+            api('GET', '/api/managers').catch(() => []),
+          ]);
+          const prefs = (() => { try { return JSON.parse(localStorage.getItem('ko_reg_prefs_v1') || '{}'); } catch { return {}; } })();
+          $('regServer').innerHTML = '<option value="">Seçilmedi</option>' + (servers || []).map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`).join('');
+          const proxyOpts = '<option value="">Doğrudan</option>' + (proxies || []).filter((p) => p.enabled !== false).map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${escapeHtml(p.type)})</option>`).join('');
+          $('regProxy').innerHTML = proxyOpts;
+          $('regRegisterProxy').innerHTML = proxyOpts;
+          $('regMailProxy').innerHTML = proxyOpts;
+          const mgrList = Array.isArray(managers) ? managers : (managers?.managers || []);
+          $('regManager').innerHTML = '<option value="">Seçilmedi</option>' + mgrList.map((m) => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}${m.online ? ' (çevrimiçi)' : ''}</option>`).join('');
+          if (prefs.serverId) $('regServer').value = prefs.serverId;
+          if (prefs.manager) $('regManager').value = prefs.manager;
+          if (prefs.proxyId) $('regProxy').value = prefs.proxyId;
+          if (prefs.registerProxyId) $('regRegisterProxy').value = prefs.registerProxyId;
+          if (prefs.mailProxyId) $('regMailProxy').value = prefs.mailProxyId;
+        } catch { /* yoksay */ }
+      }
+
+      function saveRegPrefs() {
+        try {
+          localStorage.setItem('ko_reg_prefs_v1', JSON.stringify({
+            serverId: $('regServer').value,
+            manager: $('regManager').value,
+            proxyId: $('regProxy').value,
+            registerProxyId: $('regRegisterProxy').value,
+            mailProxyId: $('regMailProxy').value,
+          }));
+        } catch { /* yoksay */ }
+      }
+      for (const id of ['regServer', 'regManager', 'regProxy', 'regRegisterProxy', 'regMailProxy']) {
+        $(id).addEventListener('change', saveRegPrefs);
+      }
+
+      function renderQueue() {
+        const pendingCount = regQueue.filter((q) => q.phase === 'queued').length;
+        const activeCount = regQueue.filter((q) => ['awaiting_captcha', 'waiting_email', 'verifying_email', 'creating_character'].includes(q.phase)).length;
+        $('btnAutoReg').textContent = activeCount > 0 ? `Oto Kayıt (MykoRetro · ${activeCount} aktif)` : 'Oto Kayıt (MykoRetro)';
+        $('btnQueueStart').textContent = `Kuyruğu Başlat (${pendingCount})`;
+        $('btnQueueStart').disabled = pendingCount === 0 || activeIdx >= 0;
+        $('regQueueWrap').hidden = regQueue.length === 0;
+
+        $('regQueueRows').innerHTML = regQueue.map((item, idx) => {
+          const badgeClass = item.phase === 'done' ? 'badge badge-ok' : 'badge';
+          const statusTxt = item.error
+            ? `${PHASE_LABEL[item.phase] || item.phase}: ${item.error}`
+            : (PHASE_LABEL[item.phase] || item.phase);
+          const lastLog = Array.isArray(item.logs) && item.logs.length ? item.logs[item.logs.length - 1] : '';
+          return `
+            <tr data-qidx="${idx}" ${idx === activeIdx ? 'style="background:rgba(59,130,246,.12)"' : ''}>
+              <td>${idx + 1}</td>
+              <td>${escapeHtml(NATION_MAP[item.nation] || '')} ${escapeHtml(JOB_MAP[item.job] || '')}</td>
+              <td class="ep small">${item.account ? `${escapeHtml(item.account)} / ${escapeHtml(item.password)}` : '<span class="muted">-</span>'}</td>
+              <td class="ep small">${item.email ? escapeHtml(item.email) : '<span class="muted">-</span>'}</td>
+              <td class="small">
+                <span class="${badgeClass}">${escapeHtml(statusTxt)}</span>
+                ${lastLog ? `<div class="muted" style="font-size:11px;margin-top:2px">${escapeHtml(lastLog)}</div>` : ''}
+              </td>
+              <td class="actions">
+                ${item.phase === 'waiting_email' && item.sessionId ? `<button class="btn btn-sm" type="button" data-q-check="${idx}">Mail Kontrol</button>` : ''}
+                ${item.sessionId && !item.gameAccountId && item.account && item.phase !== 'queued' ? `<button class="btn btn-sm" type="button" data-q-save="${idx}">Hesaplara Kaydet</button>` : ''}
+                <button class="btn btn-sm btn-danger" type="button" data-q-del="${idx}">Sil</button>
+              </td>
+            </tr>`;
+        }).join('');
+
+        const active = activeIdx >= 0 ? regQueue[activeIdx] : null;
+        if (active && active.captchaDataUrl && (active.phase === 'awaiting_captcha' || active.phase === 'submitting')) {
+          $('regCaptchaBox').hidden = false;
+          $('regActiveHeader').textContent = `Sıradaki [${activeIdx + 1} / ${regQueue.length}]: ${NATION_MAP[active.nation]} ${JOB_MAP[active.job]} · ${active.account} · ${active.email}`;
+          $('regCaptchaImg').src = active.captchaDataUrl;
+          $('regError').textContent = active.error || '';
+          $('btnRegSubmit').disabled = active.phase !== 'awaiting_captcha';
+        } else {
+          $('regCaptchaBox').hidden = true;
+        }
+      }
+
+      function ensurePollLoop() {
+        if (regPollTimer) return;
+        regPollTimer = setInterval(async () => {
+          const bgItems = regQueue.filter((q) => q.sessionId && ['waiting_email', 'verifying_email', 'creating_character'].includes(q.phase));
+          if (!bgItems.length) {
+            clearInterval(regPollTimer);
+            regPollTimer = null;
+            return;
+          }
+          try {
+            const list = await api('GET', '/api/register');
+            const byId = new Map((list || []).map((s) => [s.sessionId, s]));
+            let anyDone = false;
+            for (const item of bgItems) {
+              const s = byId.get(item.sessionId);
+              if (!s) continue;
+              const prev = item.phase;
+              item.phase = s.phase;
+              item.error = s.error || '';
+              item.logs = Array.isArray(s.logs) ? s.logs : item.logs;
+              item.gameAccountId = s.gameAccountId || item.gameAccountId;
+              if (prev !== 'done' && s.phase === 'done') anyDone = true;
+            }
+            renderQueue();
+            if (anyDone) {
+              toast('Hesap doğrulandı ve listeye eklendi');
+              load();
+            }
+          } catch { /* yoksay */ }
+        }, 3000);
+      }
+
+      async function advanceQueue() {
+        const nextIdx = regQueue.findIndex((q) => q.phase === 'queued');
+        if (nextIdx < 0) {
+          activeIdx = -1;
+          renderQueue();
+          toast('Kuyruktaki tüm CAPTCHA girişleri tamamlandı');
+          return;
+        }
+        activeIdx = nextIdx;
+        const item = regQueue[activeIdx];
+        item.phase = 'starting';
+        item.error = '';
+        renderQueue();
+        try {
+          const st = await api('POST', '/api/register/start', {
+            nation: item.nation,
+            job: item.job,
+            autoCredentials: true,
+            serverId: $('regServer').value,
+            manager: $('regManager').value,
+            proxyId: $('regProxy').value,
+            registerProxyId: $('regRegisterProxy').value,
+            mailProxyId: $('regMailProxy').value,
+            autoCreateInGame: $('regAutoInGame').checked,
+          });
+          item.sessionId = st.sessionId;
+          item.account = st.account;
+          item.password = st.password;
+          item.email = st.email;
+          item.captchaDataUrl = st.captchaDataUrl;
+          item.phase = st.phase;
+          item.error = st.error || '';
+          item.logs = Array.isArray(st.logs) ? st.logs : [];
+          savePendingLocal();
+          renderQueue();
+          $('regCaptchaInput').value = '';
+          $('regCaptchaInput').focus();
+        } catch (err) {
+          item.phase = 'error';
+          item.error = err.message || 'Oturum başlatılamadı';
+          renderQueue();
+          await advanceQueue();
+        }
+      }
+
+      async function submitActiveCaptcha() {
+        const item = activeIdx >= 0 ? regQueue[activeIdx] : null;
+        if (!item || !item.sessionId || item.phase !== 'awaiting_captcha') return;
+        const captcha = $('regCaptchaInput').value.trim();
+        if (!captcha) return toast('Lütfen görseldeki CAPTCHA kodunu girin', true);
+        item.phase = 'submitting';
+        item.error = '';
+        renderQueue();
+        try {
+          const st = await api('POST', `/api/register/${encodeURIComponent(item.sessionId)}/submit`, {
+            captcha,
+            nation: item.nation,
+            job: item.job,
+            serverId: $('regServer').value,
+            manager: $('regManager').value,
+            proxyId: $('regProxy').value,
+            autoCreateInGame: $('regAutoInGame').checked,
+          });
+          item.phase = st.phase;
+          item.error = st.error || '';
+          item.logs = Array.isArray(st.logs) ? st.logs : item.logs;
+          item.gameAccountId = st.gameAccountId || item.gameAccountId;
+          if (st.captchaDataUrl) item.captchaDataUrl = st.captchaDataUrl;
+          $('regCaptchaInput').value = '';
+          renderQueue();
+          if (st.phase === 'waiting_email' || st.phase === 'verifying_email' || st.phase === 'creating_character' || st.phase === 'done') {
+            ensurePollLoop();
+            await advanceQueue();
+          } else {
+            $('regCaptchaInput').focus();
+          }
+        } catch (err) {
+          item.phase = 'awaiting_captcha';
+          item.error = err.message || 'Kayıt gönderilemedi';
+          renderQueue();
+          $('regCaptchaInput').focus();
+        }
+      }
+
+      $('btnAutoReg').addEventListener('click', async () => {
+        $('autoRegCard').hidden = !$('autoRegCard').hidden;
+        if (!$('autoRegCard').hidden) await loadAutoRegOptions();
+      });
+      $('btnAutoRegClose').addEventListener('click', () => {
+        $('autoRegCard').hidden = true;
+      });
+      $('btnQueueAdd').addEventListener('click', () => {
+        const nation = Number($('regNation').value);
+        const job = $('regJob').value;
+        const count = Math.max(1, Math.min(20, Number($('regCount').value) || 1));
+        for (let i = 0; i < count; i++) {
+          regQueue.push({
+            localId: nextLocalId++,
+            nation,
+            job,
+            sessionId: '',
+            phase: 'queued',
+            account: '',
+            password: '',
+            email: '',
+            error: '',
+            captchaDataUrl: '',
+            logs: [],
+            gameAccountId: '',
+          });
+        }
+        savePendingLocal();
+        renderQueue();
+      });
+      $('btnQueueClear').addEventListener('click', async () => {
+        try { await api('DELETE', '/api/register'); } catch { /* yoksay */ }
+        regQueue = regQueue.filter((q) => ['waiting_email', 'verifying_email', 'creating_character'].includes(q.phase));
+        activeIdx = -1;
+        savePendingLocal();
+        renderQueue();
+      });
+      $('btnQueueStart').addEventListener('click', () => advanceQueue());
+      $('btnRegRefreshCap').addEventListener('click', async () => {
+        const item = activeIdx >= 0 ? regQueue[activeIdx] : null;
+        if (!item?.sessionId) return;
+        try {
+          const st = await api('POST', `/api/register/${encodeURIComponent(item.sessionId)}/refresh-captcha`, {});
+          item.captchaDataUrl = st.captchaDataUrl;
+          item.error = '';
+          item.logs = Array.isArray(st.logs) ? st.logs : item.logs;
+          renderQueue();
+          $('regCaptchaInput').value = '';
+          $('regCaptchaInput').focus();
+        } catch (err) {
+          toast(err.message, true);
+        }
+      });
+      $('btnRegSubmit').addEventListener('click', submitActiveCaptcha);
+      $('regCaptchaInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          submitActiveCaptcha();
+        }
+      });
+      $('btnRegSkip').addEventListener('click', async () => {
+        if (activeIdx >= 0 && regQueue[activeIdx]) {
+          regQueue[activeIdx].phase = 'skipped';
+        }
+        await advanceQueue();
+      });
+      $('regQueueRows').addEventListener('click', async (e) => {
+        const del = e.target.closest('[data-q-del]');
+        if (del) {
+          const idx = Number(del.dataset.qDel);
+          const item = regQueue[idx];
+          if (item?.sessionId) {
+            try { await api('DELETE', `/api/register/${encodeURIComponent(item.sessionId)}`); } catch { /* yoksay */ }
+          }
+          if (idx === activeIdx) activeIdx = -1;
+          else if (idx < activeIdx) activeIdx--;
+          regQueue.splice(idx, 1);
+          savePendingLocal();
+          renderQueue();
+          return;
+        }
+        const saveBtn = e.target.closest('[data-q-save]');
+        if (saveBtn) {
+          const item = regQueue[Number(saveBtn.dataset.qSave)];
+          if (!item?.sessionId) return;
+          saveBtn.disabled = true;
+          try {
+            const st = await api('POST', `/api/register/${encodeURIComponent(item.sessionId)}/save-account`, {});
+            item.gameAccountId = st.gameAccountId || '';
+            item.logs = Array.isArray(st.logs) ? st.logs : item.logs;
+            renderQueue();
+            toast(`Hesap kaydedildi: ${item.account}`);
+            load();
+          } catch (err) {
+            toast(err.message, true);
+            saveBtn.disabled = false;
+          }
+          return;
+        }
+        const chk = e.target.closest('[data-q-check]');
+        if (chk) {
+          const item = regQueue[Number(chk.dataset.qCheck)];
+          if (!item?.sessionId) return;
+          chk.disabled = true;
+          try {
+            const st = await api('POST', `/api/register/${encodeURIComponent(item.sessionId)}/check-email`, {});
+            item.phase = st.phase;
+            item.error = st.error || '';
+            item.logs = Array.isArray(st.logs) ? st.logs : item.logs;
+            item.gameAccountId = st.gameAccountId || item.gameAccountId;
+            renderQueue();
+            if (st.phase === 'done') {
+              toast(`Hesap hazır: ${item.account}`);
+              load();
+            } else {
+              const last = item.logs?.[item.logs.length - 1] || 'Kontrol edildi';
+              toast(last);
+            }
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            chk.disabled = false;
+          }
+        }
+      });
+
+      await KO.init('gameAccounts');
+      await load();
+      await restoreQueueFromServer();
+    })();
+  </script>
+</body>
+
+</html>

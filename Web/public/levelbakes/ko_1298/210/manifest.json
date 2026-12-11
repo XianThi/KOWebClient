@@ -1,0 +1,68 @@
+{
+  "format": "KOWebMap",
+  "version": 1,
+  "profile": "ko_1298",
+  "zoneId": 210,
+  "sourceName": "moradon_xmas",
+  "name": "Moradon (1298)",
+  "bounds": {
+    "minX": 0,
+    "minZ": 0,
+    "maxX": 512.0,
+    "maxZ": 512.0
+  },
+  "coordinates": {
+    "up": "Y",
+    "units": "metres",
+    "imageLeft": "minX",
+    "imageTop": "maxZ"
+  },
+  "image": {
+    "width": 512,
+    "height": 512,
+    "full": "210.png"
+  },
+  "navigation": {
+    "file": "navigation.bin",
+    "sha256": "9fb072901de189631fed1a515483fa84ad819cd96fbd79e90272b84135c43940",
+    "cell": 1.0,
+    "radius": 0.45,
+    "height": 1.8,
+    "step": 0.35,
+    "slope": 45.0,
+    "nodes": 237734,
+    "edges": 1800981,
+    "algorithm": "A*; shortest 3D distance on baked 8-neighbour layered graph (1298 N3TR+N3CL)",
+    "endpointSnapMax": 3
+  },
+  "gates": [
+    {
+      "id": 921001,
+      "name": "Gate #4013 (338, 318)",
+      "zone": 21,
+      "x": 338.1,
+      "y": 8.72,
+      "z": 318.1,
+      "ssid": 0,
+      "type": 5,
+      "tag": "moradon_xmas",
+      "eventId": 4013,
+      "objectId": 0,
+      "nation": 0
+    },
+    {
+      "id": 921002,
+      "name": "Gate #4014 (282, 374)",
+      "zone": 21,
+      "x": 282.04,
+      "y": 8.94,
+      "z": 373.94,
+      "ssid": 0,
+      "type": 5,
+      "tag": "moradon_xmas",
+      "eventId": 4014,
+      "objectId": 0,
+      "nation": 0
+    }
+  ]
+}

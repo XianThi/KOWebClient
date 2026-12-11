@@ -1,0 +1,217 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Partiler / Gruplar</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .grp-sidebar { width: 280px; }
+    .grp-side-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 14px 8px; gap: 8px; }
+    .grp-side-head .side-title { padding: 0; }
+    .grp-list { list-style: none; margin: 0; padding: 4px 8px 16px; }
+    .grp-list li {
+      padding: 10px 12px; margin-bottom: 6px; cursor: pointer;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: rgba(18, 32, 30, .55);
+    }
+    .grp-list li:hover { background: var(--panel-2); border-color: var(--gold-dim); }
+    .grp-list li.active { background: #1d2f22; border-color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
+    .grp-list .g-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .grp-list .g-name { font-weight: 600; color: #fff4d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .grp-list .g-meta { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--text-2); white-space: nowrap;
+    }
+    .badge-gold { border-color: var(--gold-dim); color: var(--gold-bright); background: rgba(214, 178, 91, .14); }
+    .badge-ok { border-color: rgba(103, 197, 143, .45); color: var(--ok); background: rgba(103, 197, 143, .12); }
+    .badge-info { border-color: rgba(121, 182, 216, .45); color: var(--info); background: rgba(121, 182, 216, .12); }
+    .badge-warn { border-color: rgba(230, 180, 80, .45); color: var(--warn); background: rgba(230, 180, 80, .12); }
+    .badge-err { border-color: rgba(228, 106, 95, .45); color: var(--err); background: rgba(228, 106, 95, .12); }
+    .policy-strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+    .party-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .batch-groups { display: flex; flex-direction: column; gap: 10px; }
+    .batch-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .batch-label { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); min-width: 72px; }
+    .coord-input { width: 82px !important; padding: 5px 8px !important; }
+    .stagger-input { width: 84px !important; padding: 4px 8px !important; }
+    .hp-mp { font-size: 12px; line-height: 1.35; }
+    .hp-mp .hp { color: #f08a80; }
+    .hp-mp .mp { color: #79b6d8; }
+    .leader-star { color: var(--gold-bright); margin-right: 4px; }
+    .picker-box {
+      max-height: 280px; overflow-y: auto; border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 8px; background: var(--bg-2);
+    }
+    .picker-mgr { font-size: 11px; text-transform: uppercase; letter-spacing: .9px; color: var(--gold); margin: 8px 0 4px; }
+    .picker-mgr:first-child { margin-top: 0; }
+    .picker-row {
+      display: grid; grid-template-columns: auto 1fr auto 120px; gap: 8px; align-items: center;
+      padding: 5px 6px; border-radius: 4px;
+    }
+    .picker-row:hover { background: var(--panel); }
+    .picker-row input[type="text"] { padding: 3px 6px; font-size: 12px; }
+    .result-log { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; }
+    .result-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      padding: 6px 10px; border-radius: 4px; border: 1px solid var(--border); background: var(--bg-2); font-size: 13px;
+    }
+    .result-item.ok { border-color: rgba(103, 197, 143, .35); }
+    .result-item.fail { border-color: rgba(228, 106, 95, .4); }
+    .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 900px) {
+      .layout { flex-direction: column; }
+      .grp-sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .form-grid-3 { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <div class="layout">
+    <aside class="sidebar grp-sidebar">
+      <div class="grp-side-head">
+        <div class="side-title">Parti &amp; Filo Grupları</div>
+        <button id="btnNewGroup" class="btn btn-sm btn-primary" type="button">+ Yeni Grup</button>
+      </div>
+      <ul id="groupList" class="grp-list"></ul>
+      <div id="groupListEmpty" class="hint" style="padding:12px 14px" hidden>
+        Henüz kayıtlı grup yok. 8'li parti veya farm filosunu toplu yönetmek için yeni grup oluşturun.
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="emptyState" class="empty" hidden>
+        <p>Soldan bir grup seçin veya <strong>+ Yeni Grup</strong> ile parti/filo grubu oluşturun.</p>
+        <button id="btnEmptyNew" class="btn btn-primary" type="button">+ İlk Grubu Oluştur</button>
+      </div>
+
+      <div id="groupView" hidden>
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Çoklu Karakter &amp; Çapraz-Manager Parti Yönetimi</div>
+            <h1 id="gTitle">—</h1>
+            <p id="gNote" class="muted"></p>
+            <div id="gPolicyStrip" class="policy-strip"></div>
+          </div>
+          <div class="inline-form" style="gap:8px;flex-wrap:wrap">
+            <button id="btnRefresh" class="btn btn-sm" type="button">Yenile</button>
+            <button id="btnEditGroup" class="btn btn-sm" type="button">Grubu Düzenle</button>
+            <button id="btnDeleteGroup" class="btn btn-sm btn-danger" type="button">Sil</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="party-bar">
+            <div>
+              <strong style="color:var(--gold-bright)">Tek Tıkla Parti Kurulumu</strong>
+              <div class="hint">Takipçilere otomatik parti kabul (lider adına göre, çapraz-Manager uyumlu), takip ve lider hedefi (assist) ayarlarını yazar; liderden parti davetlerini kademeli gönderir.</div>
+            </div>
+            <div class="inline-form" style="gap:8px;flex-wrap:wrap">
+              <button id="btnSetupParty" class="btn btn-primary" type="button" data-busy>Tek Tıkla 8'li Parti Kur</button>
+              <button id="btnSetupPartyBot" class="btn" type="button" data-busy>Parti Kur + Bot Başlat</button>
+              <button id="btnApplyPolicy" class="btn btn-sm" type="button" data-busy title="Davet atmadan yalnızca takip/assist/kabul politikasını tüm üyelere uygular">Yalnızca Politikayı Uygula</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Toplu Komutlar</h2>
+            <div class="inline-form" style="gap:10px;flex-wrap:wrap">
+              <span id="selectionInfo" class="badge badge-gold">Tüm grup</span>
+              <label class="inline-form small muted" style="gap:6px">
+                Aralık (ms):
+                <input id="batchStagger" class="stagger-input" type="number" min="0" max="10000" step="100" value="500">
+              </label>
+            </div>
+          </div>
+          <div class="batch-groups">
+            <div class="batch-row">
+              <span class="batch-label">Oturum</span>
+              <button class="btn btn-sm" data-batch="login" data-busy>Toplu Login</button>
+              <button class="btn btn-sm" data-batch="relog" data-busy>Relog</button>
+              <button class="btn btn-sm btn-danger" data-batch="logout" data-busy>Oyundan Çık</button>
+            </div>
+            <div class="batch-row">
+              <span class="batch-label">Bot</span>
+              <button class="btn btn-sm btn-primary" data-batch="assistant.start" data-busy>Bot Başlat</button>
+              <button class="btn btn-sm" data-batch="assistant.stop" data-busy>Bot Durdur</button>
+              <button class="btn btn-sm" data-batch="assistant.active" data-enabled="true" data-busy>Aktif Aç</button>
+              <button class="btn btn-sm" data-batch="assistant.active" data-enabled="false" data-busy>Aktif Kapat</button>
+            </div>
+            <div class="batch-row">
+              <span class="batch-label">Hareket</span>
+              <input id="moveX" class="coord-input" type="number" placeholder="X" step="1">
+              <input id="moveZ" class="coord-input" type="number" placeholder="Z" step="1">
+              <button id="btnBatchMove" class="btn btn-sm" type="button" data-busy>Koordinata Yürü</button>
+              <button class="btn btn-sm" data-batch="move.stop" data-busy>Dur</button>
+              <button class="btn btn-sm" data-batch="gate.go" data-busy>En Yakın Gate'e Git</button>
+              <button class="btn btn-sm" data-batch="player.town" data-busy>Town</button>
+              <button class="btn btn-sm" data-batch="player.sit" data-sit="true" data-busy>Otur</button>
+              <button class="btn btn-sm" data-batch="player.sit" data-sit="false" data-busy>Kalk</button>
+              <button class="btn btn-sm btn-danger" data-batch="party.leave" data-busy>Partiden Ayrıl</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Dinamik Şablon Çalıştır</h2>
+            <a class="btn btn-sm" href="/templates.html">Şablonları Düzenle →</a>
+          </div>
+          <div class="batch-row">
+            <select id="groupTplSelect" style="min-width:260px"></select>
+            <button id="btnGroupDryRun" class="btn btn-sm" type="button" data-busy>Dry-Run Önizle</button>
+            <button id="btnGroupRunTpl" class="btn btn-sm btn-primary" type="button" data-busy>Seçili / Tüm Grupta Başlat</button>
+          </div>
+          <div id="groupDryBox" style="margin-top:10px" hidden></div>
+        </div>
+
+        <div class="card" style="padding:0">
+          <div class="card-head" style="padding:14px 16px 0">
+            <h2 id="membersHeading">Grup Üyeleri</h2>
+            <div class="inline-form" style="gap:8px">
+              <button id="btnSelectOnline" class="btn btn-sm" type="button">Oyundakileri Seç</button>
+              <button id="btnSelectClear" class="btn btn-sm" type="button">Seçimi Temizle</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th style="width:32px"><input id="chkAll" type="checkbox" title="Tümünü seç / kaldır"></th>
+                  <th>Karakter</th>
+                  <th>Manager</th>
+                  <th>Durum</th>
+                  <th>Lv / Sınıf</th>
+                  <th>Bölge &amp; Konum</th>
+                  <th>HP / MP</th>
+                  <th>Parti</th>
+                  <th>Bot / Hedef</th>
+                </tr>
+              </thead>
+              <tbody id="memberRows"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="resultCard" class="card" hidden>
+          <div class="card-head">
+            <h2 id="resultTitle">Son İşlem Sonuçları</h2>
+            <button id="btnClearResults" class="btn btn-sm" type="button">Temizle</button>
+          </div>
+          <div id="resultLog" class="result-log"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="ui-socket.js"></script>
+  <script src="groups.js"></script>
+</body>
+</html>

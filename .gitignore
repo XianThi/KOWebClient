@@ -1,0 +1,106 @@
+# ==============================================================================
+# Proje / Veritabani & Calisma Zamani (Runtime)
+# ==============================================================================
+Data.db
+*.db-wal
+*.db-shm
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+
+# Web runtime verileri (SQLite veritabani, WARP anahtarlari, manager build/instance, clanmark cache)
+/Web/data/
+/Web/managers/
+/Web/clanmarks/
+
+# Ortam degiskenleri ve yerel gizli ayarlar
+.env
+.env.local
+.env.*.local
+
+# ==============================================================================
+# C++ / Visual Studio (Manager)
+# ==============================================================================
+/Manager/Bin/
+/Manager/Obj/
+/Manager/.vs/
+/Manager/x64/
+/Manager/Win32/
+/Manager/Debug/
+/Manager/Release/
+/Manager/Manager/x64/
+/Manager/Manager/Win32/
+/Manager/Manager/Debug/
+/Manager/Manager/Release/
+
+# Visual Studio gecici ve kullanici dosyalari
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+*.ipch/
+
+# Derleme ciktilari ve ara dosyalar
+*.obj
+*.o
+*.pdb
+*.ipdb
+*.iobj
+*.ilk
+*.idb
+*.pch
+*.res
+*.aps
+*.ncb
+*.tlog
+*.lastbuildstate
+*.exp
+
+# ==============================================================================
+# Node.js (Web)
+# ==============================================================================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm/
+
+# ==============================================================================
+# Python (Web/tools)
+# ==============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# ==============================================================================
+# Loglar & Gecici Dosyalar
+# ==============================================================================
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+
+# ==============================================================================
+# IDE / Editor & Isletim Sistemi
+# ==============================================================================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+.DS_Store

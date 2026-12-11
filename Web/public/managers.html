@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Manager süreçleri</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">İşlem yönetimi</div>
+        <h1>Manager süreçleri</h1>
+        <p>Çalışan Manager'ları izle, etiketle ve kayıtlı süreçleri yönet.</p>
+      </div>
+      <div class="inline-form">
+        <button id="btnGameData" class="btn" type="button" title="Data.db değiştiyse web yeniden başlatılmadan tekrar okunur">Data.db'yi yeniden oku</button>
+        <button id="btnRefresh" class="btn" type="button">Yenile</button>
+      </div>
+    </div>
+
+    <div class="stat-cards">
+      <div class="stat"><div><div class="stat-label">Çalışıyor</div><div class="stat-sub" id="statPlayers"></div></div><div class="stat-value" id="statRunning">-</div></div>
+      <div class="stat"><div><div class="stat-label">Kayıtlı</div><div class="stat-sub">Panelden yönetilen</div></div><div class="stat-value" id="statRegistered">-</div></div>
+      <div class="stat"><div><div class="stat-label">Toplam RAM</div><div class="stat-sub" id="statSysRam"></div></div><div class="stat-value" id="statRam">-</div></div>
+      <div class="stat"><div><div class="stat-label">Toplam CPU</div><div class="stat-sub" id="statSysCpu"></div></div><div class="stat-value" id="statCpu">-</div></div>
+    </div>
+
+    <div class="card">
+      <div class="new-manager">
+        <div>
+          <h2>Yeni Manager</h2>
+          <div class="muted small">Güncel sürüm: <span id="currentBuild" class="text-gold">-</span></div>
+          <div id="buildError" class="text-err small" hidden></div>
+          <form id="buildLabelForm" class="inline-form" style="margin-top:10px">
+            <input id="buildLabel" placeholder="Güncel EXE için kalıcı etiket" maxlength="128" style="width:220px">
+            <button class="btn btn-sm" type="submit">EXE etiketini kaydet</button>
+          </form>
+        </div>
+        <form id="newProcessForm" class="inline-form wrap">
+          <input id="newLabel" placeholder="Kayıt etiketi · boşsa EXE etiketi" maxlength="128" style="width:230px">
+          <label class="inline-form small">Karakter sayısı <input id="newMax" type="number" min="0" max="1000" value="8" style="width:80px"></label>
+          <button class="btn" type="submit" data-start="0">Kayıt ekle</button>
+          <button class="btn btn-primary" type="submit" data-start="1">Yeni Manager başlat</button>
+        </form>
+      </div>
+    </div>
+
+    <div class="card-head" style="margin-top:6px">
+      <h2>Kayıtlı süreçler</h2>
+      <span class="hint">RAM: çalışan bellek · CPU: toplam işlemci payı</span>
+    </div>
+    <div class="card" style="padding:0">
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr>
+              <th>Manager / Sürüm</th>
+              <th>Durum / PID</th>
+              <th>Kaynak kullanımı</th>
+              <th>Süre</th>
+              <th>İşlemler</th>
+            </tr>
+          </thead>
+          <tbody id="processRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="externalCard" hidden>
+      <div class="card-head" style="margin-top:6px">
+        <h2>Bağlı, kayıtsız Manager'lar</h2>
+        <span class="hint">Elle veya başka makinede başlatılmış</span>
+      </div>
+      <div class="card" style="padding:0">
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>Manager</th><th>Makine / PID</th><th>Kaynak kullanımı</th><th>Karakter</th><th>Bağlantı</th></tr></thead>
+            <tbody id="externalRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="managers.js"></script>
+</body>
+</html>

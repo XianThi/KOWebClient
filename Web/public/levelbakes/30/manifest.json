@@ -1,0 +1,104 @@
+{
+  "renderPolicy": "Orthographic terrain/OPD; water uses source diffuse RGB as static map material; no perspective reflection/HDR",
+  "format": "KOWebMap",
+  "version": 1,
+  "zoneId": 30,
+  "name": "karus2004",
+  "bounds": {
+    "minX": 0,
+    "minZ": 0,
+    "maxX": 2048.0,
+    "maxZ": 2048.0
+  },
+  "coordinates": {
+    "up": "Y",
+    "units": "metres",
+    "imageLeft": "minX",
+    "imageTop": "maxZ"
+  },
+  "image": {
+    "width": 2048,
+    "height": 2048,
+    "full": "30.png",
+    "tileSize": 1024,
+    "maxLevel": 1,
+    "tiles": "tiles/{level}/{x}_{y}.png",
+    "quality": "compact",
+    "pixelRatioToOriginal": 0.015625
+  },
+  "navigation": {
+    "file": "navigation.bin",
+    "sha256": "c81cf689557adf0b52c7aadf1265101f29084171027085581cb1496affe8bbf7",
+    "overlay": "navigation.png",
+    "cell": 2.0,
+    "radius": 0.44999998807907104,
+    "height": 1.7999999523162842,
+    "step": 0.3499999940395355,
+    "slope": 45.0,
+    "nodes": 833757,
+    "edges": 6343116,
+    "algorithm": "A*; shortest 3D distance on baked 8-neighbour layered graph; no unsafe smoothing",
+    "endpointSnapMax": 3
+  },
+  "collision": {
+    "file": "collision.obj",
+    "triangles": 43567,
+    "sources": [
+      {
+        "role": "terrain",
+        "path": "D:\\StudyProject\\Zones\\karus2004.gtd",
+        "sha256": "78afa6358664a5d3f2f6a3fa8dab718e0b8e6fd69b39d9098d1290b778dcbe78"
+      },
+      {
+        "role": "OPD aggregate collision",
+        "path": "D:\\StudyProject\\Zones\\karus2004.opd",
+        "sha256": "fc87e0885135d06f09b0c2de61f66f0c4bee35ac7f778bf2102e0e7f48aea4a1",
+        "firstTriangle": 0,
+        "triangles": 41953
+      },
+      {
+        "role": "OPDEXT conservative collision union",
+        "path": "D:\\StudyProject\\Zones\\karus2004.opdext",
+        "sha256": "3346bf183015d9ff1e029b96df4c2868d366b45078c47ff0dc43f10431ab5e71",
+        "firstTriangle": 41953,
+        "triangles": 1614
+      }
+    ]
+  },
+  "policy": {
+    "OPDEXT": "Conservative union; extension/climb game rules are not inferred",
+    "water": "Geometric collision only; swimming/zone event permissions not inferred",
+    "layers": "Terrain and slope-valid collision surfaces; XZ selects lowest surface by default. Optional Y selects a deck.",
+    "dynamic": "Static snapshot; moving actors and runtime gates require a new bake",
+    "sourceEdit": "Aggregate collision is independent of visual object edits; rebake does not invent ownership"
+  },
+  "previewLoad": "DX11 / hardware / 2627 sprite pass | 1782880 vertex / 1162370 triangle | N3PP zone: 10 | Sky: 12.000000h\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/\r\nKaynak bulunamadi: Misc/Flag/",
+  "bakeProvenance": {
+    "studioSHA256": "83a5b4e6304315ccfa667bc27d74313f0e89a928e2cd5ed076921346acd16b60",
+    "zonesTableSHA256": "af04fca96fda6eb82517ed6c3d6b51d9bb16d07abbbac0a43669d8189b12f19d",
+    "pixels": 16384,
+    "renderedFromScene": true,
+    "packagedBySHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "renderSourceZoneId": 10
+  },
+  "sharedBakeZoneId": 10,
+  "imageCompaction": {
+    "mode": "WIC reuse existing baked pyramid",
+    "sourcePixels": 16384,
+    "effectivePixels": 2048,
+    "requestedPixels": 2048,
+    "sceneRendered": false,
+    "navigationRebuilt": false,
+    "previousImage": {
+      "width": 16384,
+      "height": 16384,
+      "full": "30.png",
+      "tileSize": 1024,
+      "maxLevel": 4,
+      "tiles": "tiles/{level}/{x}_{y}.png"
+    },
+    "sourceImageSHA256": "4beef5d41af9d0f5486b8f03ac874f7c6eaa895a1e628a200b2fd25f7e487da5",
+    "imageGroup": "4beef5d41af9d0f5486b-2048",
+    "producerKey": "10"
+  }
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - İlerleme</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="tooltip.css">
+  <link rel="stylesheet" href="character.css">
+  <link rel="stylesheet" href="progress.css">
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <main class="page wide">
+    <div class="page-head">
+      <div>
+        <div class="eyebrow" id="pgManager">İlerleme</div>
+        <h1 id="pgTitle">İlerleme</h1>
+        <p id="pgSub" class="muted">Yükleniyor…</p>
+      </div>
+      <a class="btn" id="pgBack" href="/live.html">← Karakter paneli</a>
+    </div>
+
+    <section class="cp-window">
+      <div class="cp-title">
+        <span id="pgIdent"></span><span class="cp-fill"></span><span class="muted small" id="pgStatus"></span>
+      </div>
+      <div class="cp-body">
+        <div class="pg-toolbar">
+          <div class="cp-tabs" id="pgTabs">
+            <button class="active" data-tab="quests">Görevler</button>
+            <button data-tab="achievements">Başarımlar</button>
+            <button data-tab="titles">Unvanlar</button>
+            <button data-tab="transform">Dönüşüm</button>
+          </div>
+          <input type="search" id="pgSearch" class="cp-input" placeholder="Ara…" autocomplete="off">
+        </div>
+        <div id="pgBody" class="pg-body"></div>
+      </div>
+    </section>
+  </main>
+
+  <script src="common.js"></script>
+  <script src="ui-socket.js"></script>
+  <script src="tooltip.js"></script>
+  <script src="progress.js"></script>
+</body>
+</html>

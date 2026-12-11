@@ -1,0 +1,103 @@
+{
+  "renderPolicy": "Orthographic terrain/OPD; water uses source diffuse RGB as static map material; no perspective reflection/HDR",
+  "format": "KOWebMap",
+  "version": 1,
+  "zoneId": 860,
+  "name": "bossmode",
+  "bounds": {
+    "minX": 0,
+    "minZ": 0,
+    "maxX": 1024.0,
+    "maxZ": 1024.0
+  },
+  "coordinates": {
+    "up": "Y",
+    "units": "metres",
+    "imageLeft": "minX",
+    "imageTop": "maxZ"
+  },
+  "image": {
+    "width": 2048,
+    "height": 2048,
+    "full": "860.png",
+    "tileSize": 1024,
+    "maxLevel": 1,
+    "tiles": "tiles/{level}/{x}_{y}.png",
+    "quality": "compact",
+    "pixelRatioToOriginal": 0.015625
+  },
+  "navigation": {
+    "file": "navigation.bin",
+    "sha256": "7d573192eec96cd10ae41db0f64f5c662d429d65c41a506dc332cc82ee005566",
+    "overlay": "navigation.png",
+    "cell": 2.0,
+    "radius": 0.44999998807907104,
+    "height": 1.7999999523162842,
+    "step": 0.3499999940395355,
+    "slope": 45.0,
+    "nodes": 256913,
+    "edges": 2043070,
+    "algorithm": "A*; shortest 3D distance on baked 8-neighbour layered graph; no unsafe smoothing",
+    "endpointSnapMax": 3
+  },
+  "collision": {
+    "file": "collision.obj",
+    "triangles": 8991,
+    "sources": [
+      {
+        "role": "terrain",
+        "path": "D:\\StudyProject\\Zones\\bossmode.gtd",
+        "sha256": "d50db07e42d22e2a390e1b208ebcfb78d65dc7c47b44489bf5b71a639b3cb954"
+      },
+      {
+        "role": "OPD aggregate collision",
+        "path": "D:\\StudyProject\\Zones\\bossmode.opd",
+        "sha256": "fb0311f1ae3877c65667d1a4e6dcc248b27ad063ebf597b0e176f716dfa3992a",
+        "firstTriangle": 0,
+        "triangles": 8579
+      },
+      {
+        "role": "OPDEXT conservative collision union",
+        "path": "D:\\StudyProject\\Zones\\bossmode.opdext",
+        "sha256": "8c218983e0207c3964fdac74c89d156192f05523a6fe552b3a931e979844afdf",
+        "firstTriangle": 8579,
+        "triangles": 412
+      }
+    ]
+  },
+  "policy": {
+    "OPDEXT": "Conservative union; extension/climb game rules are not inferred",
+    "water": "Geometric collision only; swimming/zone event permissions not inferred",
+    "layers": "Terrain and slope-valid collision surfaces; XZ selects lowest surface by default. Optional Y selects a deck.",
+    "dynamic": "Static snapshot; moving actors and runtime gates require a new bake",
+    "sourceEdit": "Aggregate collision is independent of visual object edits; rebake does not invent ownership"
+  },
+  "previewLoad": "DX11 / hardware / 2627 sprite pass | 476937 vertex / 319019 triangle | N3PP zone: 860 | Sky: 12.000000h\r\nKaynak bulunamadi: object/obj_nuk1_070806.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh\r\nKaynak bulunamadi: object/obj_tree4_070807_polysurface1.n3pmesh",
+  "bakeProvenance": {
+    "studioSHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "zonesTableSHA256": "af04fca96fda6eb82517ed6c3d6b51d9bb16d07abbbac0a43669d8189b12f19d",
+    "pixels": 16384,
+    "renderedFromScene": true,
+    "packagedBySHA256": "2c147c51a11c76298f3ddc8365f454e3e12ac6c41cd046ef9a08fae4fb5ffc88",
+    "renderSourceZoneId": 860
+  },
+  "imageCompaction": {
+    "mode": "WIC reuse existing baked pyramid",
+    "sourcePixels": 16384,
+    "effectivePixels": 2048,
+    "requestedPixels": 2048,
+    "sceneRendered": false,
+    "navigationRebuilt": false,
+    "previousImage": {
+      "width": 16384,
+      "height": 16384,
+      "full": "860.png",
+      "tileSize": 1024,
+      "maxLevel": 4,
+      "tiles": "tiles/{level}/{x}_{y}.png"
+    },
+    "sourceImageSHA256": "9693f3b7f4e2adcdd0f4a6ae0cfc2f5ca4fdd1cf29edb9b84bc7f7da851d75d9",
+    "imageGroup": "9693f3b7f4e2adcdd0f4-2048",
+    "producerKey": "860"
+  }
+}

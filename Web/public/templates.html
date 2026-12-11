@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>KO Manager - Dinamik Şablonlar</title>
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .tpl-sidebar { width: 290px; }
+    .tpl-side-head { display: flex; justify-content: space-between; align-items: center; padding: 14px 14px 8px; gap: 8px; }
+    .tpl-side-head .side-title { padding: 0; }
+    .tpl-list { list-style: none; margin: 0; padding: 4px 8px 16px; }
+    .tpl-list li {
+      padding: 10px 12px; margin-bottom: 6px; cursor: pointer;
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: rgba(18, 32, 30, .55);
+    }
+    .tpl-list li:hover { background: var(--panel-2); border-color: var(--gold-dim); }
+    .tpl-list li.active { background: #1d2f22; border-color: var(--gold); box-shadow: inset 3px 0 0 var(--gold); }
+    .tpl-list .t-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .tpl-list .t-name { font-weight: 600; color: #fff4d6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tpl-list .t-meta { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 6px; flex-wrap: wrap; }
+    .badge {
+      display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--panel-2); color: var(--text-2); white-space: nowrap;
+    }
+    .badge-gold { border-color: var(--gold-dim); color: var(--gold-bright); background: rgba(214, 178, 91, .14); }
+    .badge-ok { border-color: rgba(103, 197, 143, .45); color: var(--ok); background: rgba(103, 197, 143, .12); }
+    .badge-info { border-color: rgba(121, 182, 216, .45); color: var(--info); background: rgba(121, 182, 216, .12); }
+    .badge-warn { border-color: rgba(230, 180, 80, .45); color: var(--warn); background: rgba(230, 180, 80, .12); }
+    .badge-err { border-color: rgba(228, 106, 95, .45); color: var(--err); background: rgba(228, 106, 95, .12); }
+    .meta-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr 110px; gap: 10px; }
+    .cond-box {
+      border: 1px solid var(--gold-line); border-radius: var(--radius);
+      padding: 10px 12px; background: rgba(10, 20, 19, .45); margin-top: 6px;
+    }
+    .cond-box.nested { margin-left: 16px; border-style: dashed; border-color: var(--border); background: rgba(15, 28, 26, .6); }
+    .cond-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+    .cond-rule {
+      display: grid; grid-template-columns: 1.3fr 115px 95px 1fr auto; gap: 6px; align-items: center;
+      margin-bottom: 6px;
+    }
+    .cond-rule input, .cond-rule select { padding: 4px 7px; font-size: 13px; }
+    .step-card {
+      border: 1px solid var(--border); border-radius: var(--radius);
+      background: var(--bg-2); padding: 10px 12px; margin-bottom: 10px;
+    }
+    .step-card:hover { border-color: var(--gold-dim); }
+    .step-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .step-num { font-weight: 700; color: var(--gold-bright); min-width: 24px; }
+    .step-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 8px; }
+    .step-params label { font-size: 12px; }
+    .step-params input, .step-params select { padding: 4px 7px; font-size: 13px; }
+    .step-adv { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+    .step-adv summary { cursor: pointer; font-size: 12px; color: var(--muted); user-select: none; }
+    .run-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .dry-row {
+      display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+      padding: 8px 10px; border: 1px solid var(--border); border-radius: 4px; margin-bottom: 6px; background: var(--bg-2);
+    }
+    .dry-row.ok { border-color: rgba(103, 197, 143, .45); }
+    .dry-row.fail { border-color: rgba(228, 106, 95, .45); }
+    .preset-box { padding: 0 8px 12px; display: flex; flex-direction: column; gap: 6px; }
+    @media (max-width: 960px) {
+      .layout { flex-direction: column; }
+      .tpl-sidebar { width: 100%; border-right: none; border-bottom: 1px solid var(--border); }
+      .meta-grid { grid-template-columns: 1fr 1fr; }
+      .cond-rule { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header id="topbar" class="topbar"></header>
+
+  <div class="layout">
+    <aside class="sidebar tpl-sidebar">
+      <div class="tpl-side-head">
+        <div class="side-title">Dinamik Şablonlar</div>
+        <button id="btnNewTpl" class="btn btn-sm btn-primary" type="button">+ Yeni</button>
+      </div>
+      <div class="preset-box">
+        <select id="presetSelect" title="Hazır başlangıç şablonu ekle">
+          <option value="">+ Hazır Örnek Şablon Ekle…</option>
+          <option value="skill_open">Moradon Skill Açma (Lv>=10 &amp; Zone 21)</option>
+          <option value="market_snipe">Pazardan Ucuza Alım (Bütçe Korumalı)</option>
+          <option value="priest_branch">Priest / Banka Dallanma (if/else + P2P Takas)</option>
+        </select>
+      </div>
+      <ul id="tplList" class="tpl-list"></ul>
+      <div id="tplListEmpty" class="hint" style="padding:12px 14px" hidden>
+        Henüz şablon yok. <strong>+ Yeni</strong> ile sıfırdan oluşturun, örnek seçin veya Karakter panelinden <strong>Canlı Kayıt</strong> yapın.
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="tabs" style="margin-bottom:14px">
+        <button id="tabBtnEditor" class="tab active" type="button">Şablon Editörü</button>
+        <button id="tabBtnTriggers" class="tab" type="button">Otomatik Tetikleyiciler (<span id="trigCount">0</span>)</button>
+      </div>
+
+      <div id="triggersView" hidden>
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Arka Plan Olay Otomasyonu</div>
+            <h1>Otomatik Tetikleyiciler</h1>
+            <p>Eşya düştüğünde, pazarda aranan eşya göründüğünde, seviye atlandığında veya envanter dolduğunda seçili şablonu otomatik kuyruğa alır.</p>
+          </div>
+          <div class="inline-form" style="gap:8px">
+            <button id="btnRefreshTrigs" class="btn btn-sm" type="button">Yenile</button>
+            <button id="btnNewTrigger" class="btn btn-primary" type="button">+ Yeni Tetikleyici</button>
+          </div>
+        </div>
+        <div class="card" style="padding:0">
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th style="width:70px">Durum</th>
+                  <th>Tetikleyici</th>
+                  <th>Olay Türü &amp; Kriter</th>
+                  <th>Kapsam</th>
+                  <th>Hedef Şablon</th>
+                  <th>Öncelik / Cooldown</th>
+                  <th>Son Tetiklenme</th>
+                  <th style="width:190px">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="triggersRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="tplMainWrap">
+      <div id="emptyState" class="empty" hidden>
+        <p>Soldan bir şablon seçin veya <strong>+ Yeni</strong> ile ilk dinamik otomasyon şablonunuzu oluşturun.</p>
+        <button id="btnEmptyNew" class="btn btn-primary" type="button">+ Yeni Şablon Oluştur</button>
+      </div>
+
+      <div id="editorView" hidden>
+        <div class="page-head">
+          <div>
+            <div class="eyebrow">Koşullu Görev Akışı &amp; Dallanma Editörü</div>
+            <h1 id="edHeading">—</h1>
+          </div>
+          <div class="inline-form" style="gap:8px;flex-wrap:wrap">
+            <button id="btnSaveTpl" class="btn btn-primary" type="button">Kaydet</button>
+            <button id="btnDupTpl" class="btn btn-sm" type="button">Kopyala</button>
+            <button id="btnDelTpl" class="btn btn-sm btn-danger" type="button">Sil</button>
+          </div>
+        </div>
+
+        <!-- Çalıştır & Dry-Run -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Şablonu Test Et &amp; Çalıştır</h2>
+            <span class="hint">Önce Dry-Run ile hangi karakterlerin önkoşulları sağladığını görebilirsiniz.</span>
+          </div>
+          <div class="run-bar">
+            <select id="runTargetSelect" style="min-width:260px"></select>
+            <label class="inline-form small muted" style="gap:6px">Aralık (ms):
+              <input id="runStagger" type="number" value="500" min="0" max="10000" step="100" style="width:82px;padding:4px 6px">
+            </label>
+            <button id="btnDryRun" class="btn" type="button">Dry-Run Önizle</button>
+            <button id="btnRunNow" class="btn btn-primary" type="button">Şablonu Başlat</button>
+          </div>
+          <div id="dryRunBox" style="margin-top:12px" hidden></div>
+        </div>
+
+        <!-- Temel Ayarlar -->
+        <div class="card">
+          <div class="card-head"><h2>Genel Ayarlar &amp; Bot Politikası</h2></div>
+          <div class="meta-grid">
+            <label class="field">Şablon Adı
+              <input id="edName" maxlength="80" placeholder="Örn: Moradon Skill Açma">
+            </label>
+            <label class="field">Protokol Profili
+              <select id="edProfile">
+                <option value="any">Tümü (USKO + 1298)</option>
+                <option value="ko_1298">Yalnızca KO 1298</option>
+                <option value="usko_modern">Yalnızca USKO</option>
+              </select>
+            </label>
+            <label class="field">Bot Etkileşimi
+              <select id="edBotPolicy">
+                <option value="pause_resume">Duraklat → Çalıştır → Devam Et</option>
+                <option value="stop">Botu Durdur (Devam Ettirme)</option>
+                <option value="keep">Botla Birlikte Çalış</option>
+              </select>
+            </label>
+            <label class="field">Öncelik (1-100)
+              <input id="edPriority" type="number" min="1" max="100" value="50">
+            </label>
+          </div>
+          <label class="field" style="margin-top:10px">Açıklama
+            <input id="edDesc" maxlength="300" placeholder="Bu şablon ne yapar?">
+          </label>
+        </div>
+
+        <!-- Önkoşullar -->
+        <div class="card">
+          <div class="card-head">
+            <h2>Önkoşullar (Tahdit / Kural Motoru)</h2>
+            <span class="hint">Çalıştırmadan hemen önce (ve kuyruktan çıkarken) yeniden doğrulanır. Boş bırakılırsa oyundaki tüm karakterlerde çalışır.</span>
+          </div>
+          <div id="precondHost"></div>
+        </div>
+
+        <!-- Adımlar -->
+        <div class="card">
+          <div class="card-head">
+            <h2 id="stepsHeading">Adımlar</h2>
+            <div class="inline-form" style="gap:8px;flex-wrap:wrap">
+              <select id="newStepType">
+                <optgroup label="Hareket &amp; Bölge">
+                  <option value="move">Koordinata Yürü (move)</option>
+                  <option value="gate_warp">Gate / Işınlan (gate_warp)</option>
+                  <option value="town">Kasabaya Dön (town)</option>
+                  <option value="sit">Otur / Kalk (sit)</option>
+                  <option value="wait">Bekle (wait)</option>
+                </optgroup>
+                <optgroup label="NPC &amp; Diyalog">
+                  <option value="npc_talk">NPC ile Konuş (npc_talk)</option>
+                  <option value="dialog_select">Diyalog Seçeneği (dialog_select)</option>
+                  <option value="dialog_close">Diyalogu Kapat (dialog_close)</option>
+                </optgroup>
+                <optgroup label="Ticaret, Pazar &amp; Banka">
+                  <option value="market_buy_under">Pazardan Ucuza Al (market_buy_under)</option>
+                  <option value="trade_give">P2P Takas Ver (trade_give)</option>
+                  <option value="bank_deposit">Bankaya Yatır (bank_deposit)</option>
+                  <option value="bank_withdraw">Bankadan Çek (bank_withdraw)</option>
+                  <option value="shop_buy">Dükkandan Al (shop_buy)</option>
+                  <option value="shop_sell">Dükkana Sat (shop_sell)</option>
+                  <option value="shop_repair">Tamir Et (shop_repair)</option>
+                </optgroup>
+                <optgroup label="Karakter &amp; Parti">
+                  <option value="use_item">Eşya Kullan (use_item)</option>
+                  <option value="stat_point">Stat Puanı Ver (stat_point)</option>
+                  <option value="skill_point">Skill Puanı Ver (skill_point)</option>
+                  <option value="assistant">Bot Başlat / Durdur (assistant)</option>
+                  <option value="party_join">Grup Partisine Katıl (party_join)</option>
+                </optgroup>
+                <optgroup label="Akış &amp; Dallanma">
+                  <option value="branch">Koşullu Dallanma → Alt Şablon (branch)</option>
+                </optgroup>
+              </select>
+              <button id="btnAddStep" class="btn btn-sm btn-primary" type="button">+ Adım Ekle</button>
+            </div>
+          </div>
+          <div id="stepsHost"></div>
+        </div>
+
+        <!-- Canlı Çalışmalar & Kuyruk -->
+        <div class="card" style="padding:0">
+          <div class="card-head" style="padding:14px 16px 0">
+            <h2>Canlı Çalışmalar &amp; Kuyruk</h2>
+            <button id="btnRefreshRuns" class="btn btn-sm" type="button">Yenile</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data">
+              <thead>
+                <tr>
+                  <th>Karakter</th>
+                  <th>Şablon</th>
+                  <th>Öncelik</th>
+                  <th>Durum</th>
+                  <th>İlerleme</th>
+                  <th>Detay / Hata</th>
+                  <th style="width:90px">İşlem</th>
+                </tr>
+              </thead>
+              <tbody id="runsRows"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="common.js"></script>
+  <script src="ui-socket.js"></script>
+  <script src="templates.js"></script>
+</body>
+</html>

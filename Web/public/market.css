@@ -1,0 +1,66 @@
+/* Pazarlar sayfası: karakter panelinin oyun penceresi çerçeveleri (character.css) üzerine */
+
+.mk-layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(320px, 1fr); gap: 14px; align-items: start; }
+.mk-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.mk-board { min-width: 0; }
+
+.mk-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; justify-content: space-between; }
+.mk-toolbar .cp-tabs { flex: 1; min-width: 260px; }
+.mk-toolbar input[type=search] { width: 260px; max-width: 100%; padding: 5px 9px; color: var(--text); background: #0d1311;
+  border: 1px solid #4a3f22; border-radius: 2px; }
+.mk-toolbar input[type=search]:focus { outline: none; border-color: #a9853f; }
+
+.mk-list { display: flex; flex-direction: column; gap: 6px; max-height: calc(100vh - 300px); min-height: 160px; overflow: auto; }
+.mk-note { border-top: 1px solid #ffffff0d; padding-top: 6px; }
+.mk-empty { padding: 30px 10px; text-align: center; color: var(--muted); }
+
+/* Bir pazar kartı: sahip, başlık, mesafe, vitrin */
+.mk-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; padding: 7px 10px;
+  border: 1px solid #3d331c; border-radius: 3px; background: linear-gradient(180deg, #18201e, #121816); }
+.mk-card:hover { border-color: #6f5d34; }
+.mk-card.self { border-color: #4f6b3a; }
+.mk-card-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-width: 0; }
+.mk-owner { font-weight: 600; color: var(--gold-bright); }
+.mk-title-text { color: #e6dcc0; font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.mk-kind { font-size: 10px; padding: 1px 6px; border-radius: 2px; border: 1px solid; letter-spacing: .4px; text-transform: uppercase; }
+.mk-kind.sell { color: #8fd17a; border-color: #3f6b33; }
+.mk-kind.buy { color: #7fb7ff; border-color: #2f4f7a; }
+.mk-meta { font-size: 11px; color: var(--muted); }
+.mk-actions { display: flex; gap: 4px; align-items: start; }
+.mk-actions .cp-btn { padding: 2px 8px; font-size: 11px; }
+.mk-vitrine { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; min-height: 26px; align-items: center; }
+.mk-vitrine .ko-slot, .mk-slot { width: 34px; height: 34px; }
+/* market.js yuvayı <span> olarak üretir: satır içi span genişlik almaz, mutlak konumlu ikonlar üst üste biner */
+.mk-slot { display: inline-block; flex: none; vertical-align: middle; }
+.mk-vitrine > span { display: inline-flex; }
+.mk-hit { outline: 1px solid #f2d27c; outline-offset: -1px; }
+
+/* Tüm eşyalar tablosu */
+.mk-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mk-table th { text-align: left; font-weight: 600; color: var(--muted); padding: 4px 6px; border-bottom: 1px solid #5b4a26; position: sticky; top: 0;
+  background: #141b19; }
+.mk-table td { padding: 3px 6px; border-bottom: 1px solid #ffffff0d; vertical-align: middle; }
+.mk-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mk-table td.icon { width: 34px; padding-right: 2px; line-height: 0; }
+.mk-table td.act { text-align: right; white-space: nowrap; }
+.mk-table .cp-btn { padding: 1px 7px; font-size: 11px; }
+
+/* Açık pazar ve kendi pazarım: 12 yuva */
+.mk-stall { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 4px; }
+.mk-stall-row { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 2px 8px; align-items: center; padding: 4px 6px;
+  border: 1px solid #3d331c; border-radius: 2px; background: #0f1513; cursor: pointer; }
+.mk-stall-row:hover { border-color: #a9853f; }
+.mk-stall-row.empty { cursor: default; opacity: .45; }
+.mk-stall-row .name { font-size: 11px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mk-stall-row .price { font-size: 11px; color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+.mk-stall-row .count { font-size: 10px; color: var(--muted); }
+.mk-price { color: var(--gold-bright); font-variant-numeric: tabular-nums; }
+.mk-inline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mk-inline input[type=text] { flex: 1; min-width: 160px; padding: 4px 8px; color: var(--text); background: #0d1311; border: 1px solid #4a3f22; border-radius: 2px; }
+.mk-bag { display: grid; grid-template-columns: repeat(7, 34px); gap: 2px; }
+
+@media (max-width: 1100px) {
+  .mk-layout { grid-template-columns: 1fr; }
+  .mk-list { max-height: none; }
+}
+.mk-slot .ko-icon { position: absolute; inset: 0; width: 32px; height: 32px; }

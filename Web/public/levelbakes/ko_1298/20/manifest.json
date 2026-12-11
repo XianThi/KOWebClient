@@ -1,0 +1,138 @@
+{
+  "format": "KOWebMap",
+  "version": 1,
+  "profile": "ko_1298",
+  "zoneId": 20,
+  "sourceName": "elmo2004",
+  "name": "El Morad Castle (1298)",
+  "bounds": {
+    "minX": 0,
+    "minZ": 0,
+    "maxX": 2048.0,
+    "maxZ": 2048.0
+  },
+  "coordinates": {
+    "up": "Y",
+    "units": "metres",
+    "imageLeft": "minX",
+    "imageTop": "maxZ"
+  },
+  "image": {
+    "width": 1024,
+    "height": 1024,
+    "full": "20.png"
+  },
+  "navigation": {
+    "file": "navigation.bin",
+    "sha256": "0d71cf8fc9bf3a1ed224c00f9042b7dc9ac559f6550e8ac14ab68881ccaa09b6",
+    "cell": 2.0,
+    "radius": 0.45,
+    "height": 1.8,
+    "step": 0.35,
+    "slope": 45.0,
+    "nodes": 811812,
+    "edges": 6184371,
+    "algorithm": "A*; shortest 3D distance on baked 8-neighbour layered graph (1298 N3TR+N3CL)",
+    "endpointSnapMax": 3
+  },
+  "gates": [
+    {
+      "id": 902001,
+      "name": "Gate #4004 (1676, 1369)",
+      "zone": 2,
+      "x": 1676.03,
+      "y": 52.64,
+      "z": 1368.61,
+      "ssid": 0,
+      "type": 5,
+      "tag": "elmo2004",
+      "eventId": 4004,
+      "objectId": 0,
+      "nation": 0
+    },
+    {
+      "id": 902002,
+      "name": "Gate #4003 (1588, 417)",
+      "zone": 2,
+      "x": 1587.51,
+      "y": 15.76,
+      "z": 417.36,
+      "ssid": 0,
+      "type": 5,
+      "tag": "elmo2004",
+      "eventId": 4003,
+      "objectId": 0,
+      "nation": 0
+    },
+    {
+      "id": 902003,
+      "name": "Gate #4005 (299, 1229)",
+      "zone": 2,
+      "x": 298.82,
+      "y": -18.51,
+      "z": 1228.72,
+      "ssid": 0,
+      "type": 5,
+      "tag": "elmo2004",
+      "eventId": 4005,
+      "objectId": 0,
+      "nation": 0
+    },
+    {
+      "id": 902004,
+      "name": "Gate #4013 (1067, 1136)",
+      "zone": 2,
+      "x": 1067.35,
+      "y": 15.09,
+      "z": 1136.17,
+      "ssid": 0,
+      "type": 5,
+      "tag": "elmo2004",
+      "eventId": 4013,
+      "objectId": 0,
+      "nation": 0
+    },
+    {
+      "id": 902005,
+      "name": "Gate #4009 (1080, 1861)",
+      "zone": 2,
+      "x": 1079.72,
+      "y": -7.17,
+      "z": 1860.73,
+      "ssid": 0,
+      "type": 5,
+      "tag": "elmo2004",
+      "eventId": 4009,
+      "objectId": 0,
+      "nation": 0
+    },
+    {
+      "id": 902006,
+      "name": "Gate #4011 (204, 1874)",
+      "zone": 2,
+      "x": 204.2,
+      "y": 23.67,
+      "z": 1873.61,
+      "ssid": 0,
+      "type": 5,
+      "tag": "elmo2004",
+      "eventId": 4011,
+      "objectId": 0,
+      "nation": 0
+    },
+    {
+      "id": 902007,
+      "name": "Gate #4001 (672, 183)",
+      "zone": 2,
+      "x": 672.34,
+      "y": 26.28,
+      "z": 183.21,
+      "ssid": 0,
+      "type": 5,
+      "tag": "elmo2004",
+      "eventId": 4001,
+      "objectId": 0,
+      "nation": 0
+    }
+  ]
+}

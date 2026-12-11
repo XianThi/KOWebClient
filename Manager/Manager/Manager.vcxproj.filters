@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="App">
+      <UniqueIdentifier>{79E9069D-2960-4EC6-8D26-1BDB0EBFC838}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Core">
+      <UniqueIdentifier>{512F9DA0-180A-416D-A461-0BE78F29F291}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Game">
+      <UniqueIdentifier>{C89A5BF3-C37B-4724-ABB1-EDAD5ED0B43F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Data">
+      <UniqueIdentifier>{6A1C2E4B-3F7D-4E21-9B8A-5C0D1E2F3A4B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="ThirdParty">
+      <UniqueIdentifier>{7B2D3F5C-4A8E-4F32-8C9B-6D1E2F3A4B5C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="Net">
+      <UniqueIdentifier>{D55DACF0-A6AF-40E7-B30F-396289AFCA5D}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\Core\ProcessStats.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="src\Core\ThreadPool.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="src\Core\SystemErrorText.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="src\Data\SqliteDatabase.cpp"><Filter>Data</Filter></ClCompile>
+    <ClCompile Include="src\Data\GameData.cpp"><Filter>Data</Filter></ClCompile>
+    <ClCompile Include="src\Data\PakDatabase.cpp"><Filter>Data</Filter></ClCompile>
+    <ClCompile Include="src\Game\CharacterInfo.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="..\ThirdParty\sqlite\sqlite3.c"><Filter>ThirdParty</Filter></ClCompile>
+    <ClCompile Include="src\App\CommandDispatcher.cpp"><Filter>App</Filter></ClCompile>
+    <ClCompile Include="src\App\ManagerApp.cpp"><Filter>App</Filter></ClCompile>
+    <ClCompile Include="src\Core\Config.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="src\Core\Logger.cpp"><Filter>Core</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacter.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterLogin.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterRecv.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterCaptcha.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterWorld.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\WorldState.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterGates.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterMerchant.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterProgress.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterDialog.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterExtras.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterItems.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\Social.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterSocial.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\Loot.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\Services.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterServices.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\Assistant.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\Combat.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterCombat.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\Movement.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\Navigation.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerCharacterMovement.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\LoginPackets.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\ProtocolProfile.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\CharacterCreation.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\CharacterState.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\ItemCatalog.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Game\PlayerManager.cpp"><Filter>Game</Filter></ClCompile>
+    <ClCompile Include="src\Net\Crypto.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\Cryption.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\GamePacketCodec.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\HttpClient.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\X3Client.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\NetworkService.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\Packet.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\SocketHolder.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\ServerProbe.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\TcpConnection.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\WsBridgeTransport.cpp"><Filter>Net</Filter></ClCompile>
+    <ClCompile Include="src\Net\WebSocketClient.cpp"><Filter>Net</Filter></ClCompile>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\App\CommandDispatcher.h"><Filter>App</Filter></ClInclude>
+    <ClInclude Include="src\Core\ProcessStats.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="src\Core\ThreadPool.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="src\Core\SystemErrorText.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="src\Data\SqliteDatabase.h"><Filter>Data</Filter></ClInclude>
+    <ClInclude Include="src\Data\GameData.h"><Filter>Data</Filter></ClInclude>
+    <ClInclude Include="src\Data\PakDatabase.h"><Filter>Data</Filter></ClInclude>
+    <ClInclude Include="src\Game\CharacterInfo.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="..\ThirdParty\sqlite\sqlite3.h"><Filter>ThirdParty</Filter></ClInclude>
+    <ClInclude Include="src\App\ManagerApp.h"><Filter>App</Filter></ClInclude>
+    <ClInclude Include="src\Core\Config.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="src\Core\Logger.h"><Filter>Core</Filter></ClInclude>
+    <ClInclude Include="src\Game\PlayerCharacter.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\LoginPackets.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\ProtocolProfile.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\CharacterCreation.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\CharacterState.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\GamePacketRouter.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\PacketReader.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\WorldState.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Social.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Merchant.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Progress.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Loot.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Services.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Assistant.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Combat.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Movement.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\Navigation.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\ItemCatalog.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Game\PlayerManager.h"><Filter>Game</Filter></ClInclude>
+    <ClInclude Include="src\Net\AsioCommon.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\Crypto.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\Cryption.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\GamePacketCodec.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\HttpClient.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\X3Client.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\X3Connection.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\X3Protocol.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\NetworkService.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\ByteBuffer.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\GamePacketOpcodes.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\Packet.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\ProxyConfig.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\SocketHolder.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\ServerProbe.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\TransportConfig.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\WsBridgeTransport.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\TcpConnection.h"><Filter>Net</Filter></ClInclude>
+    <ClInclude Include="src\Net\WebSocketClient.h"><Filter>Net</Filter></ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <CopyFileToFolders Include="manager_config.json" />
+  </ItemGroup>
+</Project>
