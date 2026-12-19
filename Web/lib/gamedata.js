@@ -9,6 +9,8 @@
 // node:sqlite yüklenirken basılan "experimental" uyarısı her açılışta gürültü yapmasın
 const emitWarning = process.emitWarning;
 process.emitWarning = (warning, ...rest) => (String(warning).includes('SQLite') ? undefined : emitWarning.call(process, warning, ...rest));
+const fs = require('node:fs');
+const path = require('node:path');
 const { DatabaseSync } = require('node:sqlite');
 process.emitWarning = emitWarning;
 
@@ -74,6 +76,24 @@ class GameData {
     this.data = null;
     this.error = null;
     this.loadedAt = null;
+    this._npc1298Path = path.join(path.dirname(file), 'data_1298', 'npc_positions.json');
+    this._npc1298Mtime = -1;
+    this._npc1298Cache = [];
+  }
+
+  npcPositions1298() {
+    try {
+      const st = fs.statSync(this._npc1298Path);
+      if (st.mtimeMs !== this._npc1298Mtime) {
+        const parsed = JSON.parse(fs.readFileSync(this._npc1298Path, 'utf8'));
+        this._npc1298Cache = Array.isArray(parsed) ? parsed : [];
+        this._npc1298Mtime = st.mtimeMs;
+      }
+    } catch {
+      this._npc1298Cache = [];
+      this._npc1298Mtime = -1;
+    }
+    return this._npc1298Cache;
   }
 
   // Hata olursa önceki veri korunur; hata metni view() ile görünür.
@@ -117,7 +137,14 @@ class GameData {
   }
 
   view() {
-    return { loaded: this.loaded, file: this.file, loadedAt: this.loadedAt, error: this.error, ...(this.data || {}) };
+    return {
+      loaded: this.loaded,
+      file: this.file,
+      loadedAt: this.loadedAt,
+      error: this.error,
+      ...(this.data || {}),
+      npcPositions1298: this.npcPositions1298(),
+    };
   }
 }
 

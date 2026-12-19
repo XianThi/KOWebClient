@@ -585,13 +585,13 @@ void PlayerCharacter::BuildTripOps()
             TripOp op{Kind::Buy, want.itemId, uint8(dest), 2, count};
             op.page = want.page;
             op.shopSlot = want.shopSlot;
-            // Sayfa/yuva verilmediyse dükkan listesinden (itemsell_table) bulunur
+            // Sayfa/yuva verilmediyse dükkan listesinden (1298: sell_group, USKO: itemsell_table) bulunur
             if (!want.page && !want.shopSlot)
             {
-                const auto found = GameData::Get().FindShopSlot(m_trip.groupId, want.itemId);
+                const auto found = GameData::Get(m_world.isKo1298).FindShopSlot(m_trip.groupId, want.itemId);
                 if (!found)
                 {
-                    LOG_WARN("[{}] İkmal ürünü bu dükkanda yok: {}", GetName(), want.itemId);
+                    LOG_WARN("[{}] İkmal ürünü bu dükkanda yok: {} (grup={})", GetName(), want.itemId, m_trip.groupId);
                     continue;
                 }
                 op.page = found->page;
@@ -630,6 +630,30 @@ void PlayerCharacter::BuildTripOps()
 
 void PlayerCharacter::TickServices(int64_t now)
 {
+    // 1298/1299: çevredeki Sundries / Potçu / Inn Hostess NPC konumlarını otomatik öğren ve data_1298/npc_positions.json'a kaydet
+    if (m_world.isKo1298 && m_world.zone > 0 && now >= m_npcLearnNextAt)
+    {
+        m_npcLearnNextAt = now + 3000;
+        for (const auto& [id, actor] : m_world.npcs)
+        {
+            const int type = ClassifyServiceNpcType(actor);
+            if (type == 0)
+                continue;
+            NpcPositionRow row;
+            row.name = actor.name;
+            row.zone = int(m_world.zone);
+            row.x = actor.pos.x;
+            row.y = actor.pos.y;
+            row.z = actor.pos.z;
+            row.ssid = actor.ssid;
+            row.type = type;
+            row.tag = "ko_1298";
+            row.nation = actor.nation;
+            if (GameData::RecordNpcPosition1298(row))
+                LOG_INFO("[{}] 1298 hizmet NPC'si öğrenildi: {} (bölge {}, tür {}, {:.1f}, {:.1f})",
+                    GetName(), row.name, row.zone, row.type, row.x, row.z);
+        }
+    }
     if (m_world.dead)
     {
         if (m_trip.active)
@@ -734,7 +758,7 @@ void PlayerCharacter::TickServices(int64_t now)
     if (m_trip.step == Step::Approach)
     {
         std::string error;
-        const auto target = ResolveServiceNpc(cfg, m_world.zone, m_world.pos, error);
+        const auto target = ResolveServiceNpc(cfg, m_world.zone, m_world.pos, m_world.isKo1298, m_world.npcs, error);
         if (!target)
         {
             FinishTrip(std::format("{}: {}", leg, error), true);
@@ -778,6 +802,8 @@ void PlayerCharacter::TickServices(int64_t now)
         m_trip.status = std::format("{} NPC'si açılıyor", leg);
         // Banka da istemci gibi NPC olayıyla açılır: Inn menüsü (WIZ_WAREHOUSE 16) gelince depo istenir;
         // menü gelmezse bankDirectAt'te depo doğrudan istenir
+        if (m_world.isKo1298)
+            SendGame(MakeTargetSelectPacket(int32(npc->id), true, true));
         SendGame(MakeNpcOpenPacket(npc->id, m_world.isKo1298));
         m_trip.bankDirectAt = leg == "bank" ? now + kBankDirectMs : 0;
         m_trip.waiting = true;
@@ -802,14 +828,20 @@ void PlayerCharacter::TickServices(int64_t now)
         {
         case Kind::Sell:
             m_trip.status = "satıyor";
+            if (m_world.isKo1298 && m_trip.npcId && m_world.target.id != int32(m_trip.npcId))
+                SendGame(MakeTargetSelectPacket(int32(m_trip.npcId), true, true));
             SendGame(MakeShopSellPacket(m_trip.groupId, m_trip.npcId, op.itemId, op.slot, op.count, m_world.isKo1298));
             break;
         case Kind::Repair:
             m_trip.status = "tamir ediyor";
+            if (m_world.isKo1298 && m_trip.npcId && m_world.target.id != int32(m_trip.npcId))
+                SendGame(MakeTargetSelectPacket(int32(m_trip.npcId), true, true));
             SendGame(MakeRepairPacket(op.storage, op.slot, m_trip.npcId, op.itemId, m_world.isKo1298));
             break;
         case Kind::Buy:
             m_trip.status = "satın alıyor";
+            if (m_world.isKo1298 && m_trip.npcId && m_world.target.id != int32(m_trip.npcId))
+                SendGame(MakeTargetSelectPacket(int32(m_trip.npcId), true, true));
             SendGame(MakeShopBuyPacket(m_trip.groupId, m_trip.npcId, op.itemId, op.slot, op.count, op.page, op.shopSlot, m_world.isKo1298));
             break;
         case Kind::Deposit:
@@ -902,6 +934,9 @@ void PlayerCharacter::RecvServicePacket(Packet& packet)
         {
             if (r.get<uint8>() != 1)
             {
+                LOG_WARN("[{}] Hizmet tamiri reddedildi: npc={}, hedef={}, depo={}, yuva={}, item={}, noah={}, ham={}",
+                    GetName(), m_trip.npcId, m_world.target.id, current.storage, current.slot, current.itemId,
+                    m_state.coins, packet.ToHex());
                 // Tamir reddedildi (Noah yetmedi vb.): kalan tamirler atlanır, gezi sürer
                 std::erase_if(m_trip.ops, [](const TripOp& o) { return o.kind == Kind::Repair; });
                 m_trip.waiting = false;

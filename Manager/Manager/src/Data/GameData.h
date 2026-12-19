@@ -25,11 +25,20 @@ struct ItemBasicRow
     int countable = 0;
     int32_t maxDurability = 0;
     int kind = 0;
+    int attach = -1;        // byAttachPoint (0 dual, 1 sağ el, 2 sol el, 3 2H sağ, 4 2H sol, 5 kafa, 6 göğüs, 7 pantolon, 8 eldiven, 9 bot, 10 küpe, 11 kolye, 12 yüzük, 14 kemer)
     int saleType = 0;
+    int sellGroup = 0;      // 1298 dükkan satış grubu (trade_id / 1000)
     int consumable = 0; // ItemConsumable/ConsumableType: 1 HP iksiri, 2 MP iksiri, 3 ok, 4 kurt
     int attackInterval = 0; // siAttackInterval (silah, yüzde: 100 = 1 sn)
     int attackRange = 0;    // siAttackRange (onda bir metre)
-    int needRace = 0;       // byNeedRace: ticaret kısıtlaması (20/50/70/71/73/74/76/77 trade edilmez)
+    int damage = 0;         // temel saldırı (AP)
+    int defense = 0;        // temel savunma (AC)
+    int needRace = 0;       // byNeedRace: ırk kısıtlaması
+    int needClass = 0;      // byNeedClass (0 herkes, 1..4 ana sınıf, 5..12 uzmanlık, >12 tam classId)
+    int needLevel = 0;
+    int needRank = 0;
+    int needTitle = 0;
+    std::array<int, 5> needStats{}; // STR, HP(STA), DEX, INT, MP(CHA) temel stat gereksinimleri
     std::string name;
 };
 
@@ -55,6 +64,7 @@ struct SkillRow
     int startDamage = 0;     // Skill_Magic_3.iStartDamage (pozitif: iyileştirme)
     int buffType = 0;        // Skill_Magic_4.iBuffType
     int buffDuration = 0;    // Skill_Magic_4.iDuration (saniye)
+    int buffMoveSpeed = 100; // Skill_Magic_4.move_speed (100 normal, 150 Swift/Sprint, 200 Light Feet, <100 yavaşlatma)
     int cureType = 0;        // Skill_Magic_5 (1: hastalık/zehir kaldırır, 2: lanet kaldırır, 3: diriltme)
     int warpType = 0;        // Skill_Magic_8 (1: Escape / Gate, 12: Summon Friend)
 
@@ -70,6 +80,17 @@ struct ItemExtRow
     int32_t durability = 0;
     int rarity = 0;
     int upgrade = 0; // ext_upgrade_raw % 100
+    int damage = 0;
+    int defense = 0;
+    int elementalDamage = 0;         // fire + ice + thunder + poison
+    int bonusHp = 0;
+    int bonusMp = 0;
+    int resistTotal = 0;             // fire + ice + elec + magic + poison + curse
+    std::array<int, 5> bonusStats{}; // STR, HP(STA), DEX, INT, MP(CHA)
+    int needLevel = 0;
+    int needRank = 0;
+    int needTitle = 0;
+    std::array<int, 5> needStats{};  // STR, HP(STA), DEX, INT, MP(CHA) ek gereksinimler
     std::string name;
 };
 
@@ -165,6 +186,10 @@ public:
     static void Load(const std::string& path);
     static void Load1298(const std::string& dir);
     static const GameData& Get(bool isKo1298 = false);
+    // 1298/1299 hizmet NPC konumları (USKO Data.db'den ayrı; canlı oyunda otomatik öğrenilir ve data_1298/npc_positions.json'a yazılır)
+    static std::vector<NpcPositionRow> NpcPositions(bool isKo1298);
+    static std::optional<NpcPositionRow> FindNpcPositionById(uint32_t id, bool isKo1298);
+    static bool RecordNpcPosition1298(const NpcPositionRow& row);
 
     bool loaded = false;
     std::string path;
@@ -210,6 +235,8 @@ public:
         uint8_t slot = 0;
     };
     std::optional<ShopSlot> FindShopSlot(uint32_t group, uint32_t itemId) const;
+    // 1298 trade_id (= sell_group * 1000 + extension) veya USKO itemsell_table ürün listesi
+    std::vector<uint32_t> ShopItems(uint32_t groupId, bool isKo1298) const;
 
     std::vector<NpcPositionRow> npcPositions;
     std::map<int, std::string> npcTypes;               // NpcPositionType

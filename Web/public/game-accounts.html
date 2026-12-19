@@ -46,6 +46,8 @@
       </div>
       <div class="inline-form" style="gap:10px;flex-wrap:wrap;margin-bottom:10px">
         <label class="check"><input id="regAutoInGame" type="checkbox"> Doğrulama sonrası seçilen Manager'da ırk &amp; job karakterini otomatik oluştur</label>
+        <label class="check"><input id="regAutoCaptcha" type="checkbox"> CAPTCHA'yı otomatik çöz (yerel OCR servisi)</label>
+        <span id="regOcrStatus" class="small" style="color:#94a3b8">OCR durumu kontrol ediliyor...</span>
       </div>
 
       <div class="inline-form" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;padding:8px;border:1px solid var(--border,#334155);border-radius:6px">
@@ -76,6 +78,7 @@
         <div class="inline-form" style="gap:10px;align-items:center;flex-wrap:wrap">
           <img id="regCaptchaImg" alt="CAPTCHA" width="120" height="34" style="border:1px solid var(--border,#475569);border-radius:4px;background:#fff">
           <button id="btnRegRefreshCap" class="btn btn-sm" type="button">↻ Yenile</button>
+          <button id="btnRegAutoSolve" class="btn btn-sm" type="button">🤖 OCR ile Çöz</button>
           <input id="regCaptchaInput" placeholder="Görseldeki 5 karakter (Enter)" maxlength="5" autocomplete="off" style="width:200px">
           <button id="btnRegSubmit" class="btn btn-primary" type="button">Kayıt Ol &amp; Sıradakine Geç</button>
           <button id="btnRegSkip" class="btn btn-sm" type="button">Atla</button>
@@ -101,6 +104,13 @@
     </div>
 
     <div class="card">
+      <div class="filters-foot" style="margin-bottom:10px">
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="tabActive" class="btn btn-sm btn-primary" type="button">Aktif Hesaplar</button>
+          <button id="tabArchived" class="btn btn-sm" type="button">Arşiv / Banlı (0)</button>
+        </div>
+        <span id="accSummary" class="muted small"></span>
+      </div>
       <div class="table-wrap">
         <table class="data">
           <thead>
@@ -170,6 +180,7 @@
     (async () => {
       const { $, escapeHtml, api, toast, formatDate } = KO;
       let accounts = [];
+      let archiveView = false;
       const revealed = new Set();
 
       // Sunucu veritabanında olmayan bir HWID üretir.
@@ -204,8 +215,17 @@
 
       function render() {
         const q = $('search').value.trim().toLowerCase();
-        const list = accounts.filter((g) => !q || [g.account, g.label, g.hwid, g.description, g.serverName, g.channelName, g.characterName, g.useragent]
-          .some((v) => (v || '').toLowerCase().includes(q)));
+        const archivedCount = accounts.filter((g) => g.archived).length;
+        const activeCount = accounts.length - archivedCount;
+        $('tabActive').textContent = `Aktif Hesaplar (${activeCount})`;
+        $('tabArchived').textContent = `Arşiv / Banlı (${archivedCount})`;
+        $('tabActive').classList.toggle('btn-primary', !archiveView);
+        $('tabArchived').classList.toggle('btn-primary', archiveView);
+        const list = accounts
+          .filter((g) => !!g.archived === archiveView)
+          .filter((g) => !q || [g.account, g.label, g.hwid, g.description, g.archivedReason, g.serverName, g.channelName, g.characterName, g.useragent]
+            .some((v) => (v || '').toLowerCase().includes(q)));
+        $('accSummary').textContent = `${list.length} hesap gösteriliyor`;
         $('rows').innerHTML = list.map((g) => `
           <tr data-id="${escapeHtml(g.id)}">
             <td><strong class="text-gold">${escapeHtml(g.account)}</strong>${g.label ? `<div class="muted small">${escapeHtml(g.label)}</div>` : ''}</td>
@@ -213,16 +233,19 @@
               <button class="btn btn-sm" data-action="reveal">${revealed.has(g.id) ? 'Gizle' : 'Göster'}</button></td>
             <td class="ep nowrap">${escapeHtml(g.hwid)}</td>
             <td class="small">${binding(g)}</td>
-            <td class="small">${escapeHtml(g.description) || '<span class="muted">-</span>'}</td>
-            <td>${g.isActive ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge">Pasif</span>'}</td>
-            <td class="small">${formatDate(g.createdAt)}</td>
+            <td class="small">${g.archived && g.archivedReason ? `<div style="color:#f87171">${escapeHtml(g.archivedReason)}</div>` : ''}${escapeHtml(g.description) || (!g.archivedReason ? '<span class="muted">-</span>' : '')}</td>
+            <td>${g.archived ? '<span class="badge" style="background:rgba(239,68,68,.2);color:#f87171">Banlı / Arşiv</span>' : (g.isActive ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge">Pasif</span>')}</td>
+            <td class="small">${g.archived && g.archivedAt ? formatDate(g.archivedAt) : formatDate(g.createdAt)}</td>
             <td class="actions">
               <button class="btn btn-sm" data-action="edit">Düzenle</button>
-              <button class="btn btn-sm" data-action="toggle">${g.isActive ? 'Pasifleştir' : 'Aktifleştir'}</button>
+              ${g.archived
+                ? '<button class="btn btn-sm btn-primary" data-action="unarchive">Arşivden Çıkar</button>'
+                : `<button class="btn btn-sm" data-action="toggle">${g.isActive ? 'Pasifleştir' : 'Aktifleştir'}</button>
+                   <button class="btn btn-sm" data-action="archive">Arşivle</button>`}
               <button class="btn btn-sm btn-danger" data-action="delete">Sil</button>
             </td>
           </tr>`).join('')
-          || `<tr><td colspan="8" class="muted">${accounts.length ? 'Aramaya uyan hesap yok.' : 'Henüz hesap eklenmedi.'}</td></tr>`;
+          || `<tr><td colspan="8" class="muted">${archiveView ? 'Arşivde (banlı) hesap yok.' : (accounts.length ? 'Aramaya uyan hesap yok.' : 'Henüz hesap eklenmedi.')}</td></tr>`;
       }
 
       async function load() {
@@ -299,6 +322,14 @@
             case 'toggle':
               await api('PUT', `/api/admin/game-accounts/${account.id}`, { isActive: !account.isActive });
               break;
+            case 'archive':
+              await api('POST', `/api/admin/game-accounts/${account.id}/archive`, { reason: 'Manuel arşivlendi' });
+              toast("Hesap arşivlendi ve Manager'dan temizlendi");
+              break;
+            case 'unarchive':
+              await api('POST', `/api/admin/game-accounts/${account.id}/unarchive`, {});
+              toast('Hesap arşivden çıkarıldı');
+              break;
             case 'delete':
               if (!(await KO.confirm(`${account.account} hesabı silinsin mi?`, { title: 'Hesabı sil', confirmText: 'Sil', danger: true }))) return;
               await api('DELETE', `/api/admin/game-accounts/${account.id}`);
@@ -312,6 +343,8 @@
       });
 
       $('search').addEventListener('input', render);
+      $('tabActive').addEventListener('click', () => { archiveView = false; render(); });
+      $('tabArchived').addEventListener('click', () => { archiveView = true; render(); });
       $('btnNew').addEventListener('click', () => openModal(null));
 
       // ---- Toplu Yarı-Otomatik Hesap Kayıt Kuyruğu (manuel CAPTCHA)
@@ -321,6 +354,7 @@
         queued: 'Sırada',
         starting: 'Hazırlanıyor...',
         awaiting_captcha: 'CAPTCHA bekleniyor',
+        solving_captcha: 'CAPTCHA çözülüyor (OCR)...',
         submitting: 'Gönderiliyor...',
         waiting_email: 'E-posta bekleniyor',
         verifying_email: 'E-posta onaylanıyor...',
@@ -380,20 +414,23 @@
             email: s.email,
             error: s.error || '',
             captchaDataUrl: s.captchaDataUrl || '',
+            captchaBusy: !!s.captchaBusy,
+            autoCaptcha: !!s.autoCaptcha,
+            captchaCode: s.captchaCode || '',
             logs: Array.isArray(s.logs) ? s.logs : [],
             gameAccountId: s.gameAccountId || '',
           }));
           const pendingLocal = loadPendingLocal();
           regQueue = [...fromServer, ...pendingLocal];
-          // Aktif CAPTCHA bekleyen oturum varsa doğrudan odaklan
-          activeIdx = regQueue.findIndex((q) => q.phase === 'awaiting_captcha' && q.captchaDataUrl);
-          const hasActive = regQueue.some((q) => ['awaiting_captcha', 'waiting_email', 'verifying_email', 'creating_character', 'queued'].includes(q.phase));
+          // Aktif CAPTCHA bekleyen/çözülen oturum varsa doğrudan odaklan
+          activeIdx = regQueue.findIndex((q) => ['awaiting_captcha', 'solving_captcha'].includes(q.phase) && q.captchaDataUrl);
+          const hasActive = regQueue.some((q) => ['awaiting_captcha', 'solving_captcha', 'waiting_email', 'verifying_email', 'creating_character', 'queued'].includes(q.phase));
           if (hasActive) {
             $('autoRegCard').hidden = false;
             await loadAutoRegOptions();
           }
           renderQueue();
-          if (regQueue.some((q) => q.sessionId && ['waiting_email', 'verifying_email', 'creating_character'].includes(q.phase))) {
+          if (regQueue.some((q) => q.sessionId && ['solving_captcha', 'waiting_email', 'verifying_email', 'creating_character'].includes(q.phase))) {
             ensurePollLoop();
           }
         } catch { /* yoksay */ }
@@ -419,7 +456,26 @@
           if (prefs.proxyId) $('regProxy').value = prefs.proxyId;
           if (prefs.registerProxyId) $('regRegisterProxy').value = prefs.registerProxyId;
           if (prefs.mailProxyId) $('regMailProxy').value = prefs.mailProxyId;
+          $('regAutoCaptcha').checked = prefs.autoCaptcha === true;
+          refreshOcrStatus();
         } catch { /* yoksay */ }
+      }
+
+      async function refreshOcrStatus() {
+        const el = $('regOcrStatus');
+        try {
+          const st = await api('GET', '/api/register/ocr-health');
+          if (st.ok) {
+            el.textContent = `OCR hazır (${st.url.replace(/^https?:\/\//, '')})`;
+            el.style.color = '#4ade80';
+          } else {
+            el.textContent = `OCR servisi kapalı (${st.url.replace(/^https?:\/\//, '')}) — elle giriş gerekir`;
+            el.style.color = '#fbbf24';
+          }
+        } catch (err) {
+          el.textContent = `OCR durumu okunamadı: ${err.message || 'hata'}`;
+          el.style.color = '#f87171';
+        }
       }
 
       function saveRegPrefs() {
@@ -430,16 +486,32 @@
             proxyId: $('regProxy').value,
             registerProxyId: $('regRegisterProxy').value,
             mailProxyId: $('regMailProxy').value,
+            autoCaptcha: $('regAutoCaptcha').checked,
           }));
         } catch { /* yoksay */ }
       }
       for (const id of ['regServer', 'regManager', 'regProxy', 'regRegisterProxy', 'regMailProxy']) {
         $(id).addEventListener('change', saveRegPrefs);
       }
+      $('regAutoCaptcha').addEventListener('change', () => {
+        saveRegPrefs();
+        const item = activeIdx >= 0 ? regQueue[activeIdx] : null;
+        if (!item || !item.sessionId) return;
+        api('POST', `/api/register/${encodeURIComponent(item.sessionId)}/auto-captcha`, {
+          enabled: $('regAutoCaptcha').checked,
+        }).then((st) => {
+          item.autoCaptcha = !!st.autoCaptcha;
+          item.captchaBusy = !!st.captchaBusy;
+          item.phase = st.phase;
+          item.logs = Array.isArray(st.logs) ? st.logs : item.logs;
+          renderQueue();
+          ensurePollLoop();
+        }).catch((err) => toast(err.message || 'Otomatik CAPTCHA ayarı değiştirilemedi', true));
+      });
 
       function renderQueue() {
         const pendingCount = regQueue.filter((q) => q.phase === 'queued').length;
-        const activeCount = regQueue.filter((q) => ['awaiting_captcha', 'waiting_email', 'verifying_email', 'creating_character'].includes(q.phase)).length;
+        const activeCount = regQueue.filter((q) => ['awaiting_captcha', 'solving_captcha', 'waiting_email', 'verifying_email', 'creating_character'].includes(q.phase)).length;
         $('btnAutoReg').textContent = activeCount > 0 ? `Oto Kayıt (MykoRetro · ${activeCount} aktif)` : 'Oto Kayıt (MykoRetro)';
         $('btnQueueStart').textContent = `Kuyruğu Başlat (${pendingCount})`;
         $('btnQueueStart').disabled = pendingCount === 0 || activeIdx >= 0;
@@ -470,21 +542,36 @@
         }).join('');
 
         const active = activeIdx >= 0 ? regQueue[activeIdx] : null;
-        if (active && active.captchaDataUrl && (active.phase === 'awaiting_captcha' || active.phase === 'submitting')) {
+        if (active && active.captchaDataUrl && ['awaiting_captcha', 'solving_captcha', 'submitting'].includes(active.phase)) {
+          const busy = active.phase !== 'awaiting_captcha';
           $('regCaptchaBox').hidden = false;
-          $('regActiveHeader').textContent = `Sıradaki [${activeIdx + 1} / ${regQueue.length}]: ${NATION_MAP[active.nation]} ${JOB_MAP[active.job]} · ${active.account} · ${active.email}`;
+          $('regActiveHeader').textContent = `Sıradaki [${activeIdx + 1} / ${regQueue.length}]: ${NATION_MAP[active.nation]} ${JOB_MAP[active.job]} · ${active.account} · ${active.email}${busy ? ' · 🤖 OCR çalışıyor' : ''}`;
           $('regCaptchaImg').src = active.captchaDataUrl;
           $('regError').textContent = active.error || '';
           $('btnRegSubmit').disabled = active.phase !== 'awaiting_captcha';
+          $('btnRegAutoSolve').disabled = busy;
+          $('btnRegRefreshCap').disabled = busy;
+          if (busy) {
+            $('regCaptchaInput').value = active.captchaCode || $('regCaptchaInput').value;
+            $('regCaptchaInput').disabled = true;
+          } else {
+            $('regCaptchaInput').disabled = false;
+          }
         } else {
           $('regCaptchaBox').hidden = true;
+          $('regCaptchaInput').disabled = false;
+          $('btnRegAutoSolve').disabled = false;
+          $('btnRegRefreshCap').disabled = false;
         }
       }
 
       function ensurePollLoop() {
         if (regPollTimer) return;
         regPollTimer = setInterval(async () => {
-          const bgItems = regQueue.filter((q) => q.sessionId && ['waiting_email', 'verifying_email', 'creating_character'].includes(q.phase));
+          const bgItems = regQueue.filter((q) => q.sessionId && (
+            q.captchaBusy
+            || ['solving_captcha', 'waiting_email', 'verifying_email', 'creating_character'].includes(q.phase)
+          ));
           if (!bgItems.length) {
             clearInterval(regPollTimer);
             regPollTimer = null;
@@ -494,6 +581,8 @@
             const list = await api('GET', '/api/register');
             const byId = new Map((list || []).map((s) => [s.sessionId, s]));
             let anyDone = false;
+            let handedBack = null;
+            let accepted = false;
             for (const item of bgItems) {
               const s = byId.get(item.sessionId);
               if (!s) continue;
@@ -502,12 +591,34 @@
               item.error = s.error || '';
               item.logs = Array.isArray(s.logs) ? s.logs : item.logs;
               item.gameAccountId = s.gameAccountId || item.gameAccountId;
+              item.captchaBusy = !!s.captchaBusy;
+              item.captchaCode = s.captchaCode || '';
+              item.autoCaptcha = !!s.autoCaptcha;
+              if (s.captchaDataUrl) item.captchaDataUrl = s.captchaDataUrl;
               if (prev !== 'done' && s.phase === 'done') anyDone = true;
+              // OCR arka plan görevi elle girişe geri bıraktıysa kullanıcıya odaklan
+              if (!s.captchaBusy && s.phase === 'awaiting_captcha' && (prev === 'solving_captcha' || prev === 'submitting')) {
+                handedBack = item;
+              }
+              // Otomatik çözülen CAPTCHA kabul edildiyse kuyruktaki sıradakine geç
+              if (s.autoCaptcha && ['solving_captcha', 'submitting'].includes(prev)
+                && ['waiting_email', 'verifying_email', 'creating_character', 'done'].includes(s.phase)) {
+                accepted = true;
+              }
             }
             renderQueue();
             if (anyDone) {
               toast('Hesap doğrulandı ve listeye eklendi');
               load();
+            }
+            if (handedBack) {
+              activeIdx = regQueue.indexOf(handedBack);
+              renderQueue();
+              toast('OCR kodu çözemedi, CAPTCHA elle girilmeli', true);
+              $('regCaptchaInput').focus();
+            }
+            if (accepted) {
+              await advanceQueue();
             }
           } catch { /* yoksay */ }
         }, 3000);
@@ -537,6 +648,7 @@
             registerProxyId: $('regRegisterProxy').value,
             mailProxyId: $('regMailProxy').value,
             autoCreateInGame: $('regAutoInGame').checked,
+            autoCaptcha: $('regAutoCaptcha').checked,
           });
           item.sessionId = st.sessionId;
           item.account = st.account;
@@ -546,10 +658,18 @@
           item.phase = st.phase;
           item.error = st.error || '';
           item.logs = Array.isArray(st.logs) ? st.logs : [];
+          item.autoCaptcha = !!st.autoCaptcha;
+          item.captchaBusy = !!st.captchaBusy;
+          item.captchaCode = st.captchaCode || '';
           savePendingLocal();
           renderQueue();
-          $('regCaptchaInput').value = '';
-          $('regCaptchaInput').focus();
+          if (item.phase === 'solving_captcha' || item.captchaBusy) {
+            // Arka plan OCR görevi çalışıyor; elle giriş gerekmez
+            ensurePollLoop();
+          } else {
+            $('regCaptchaInput').value = '';
+            $('regCaptchaInput').focus();
+          }
         } catch (err) {
           item.phase = 'error';
           item.error = err.message || 'Oturum başlatılamadı';
@@ -580,6 +700,8 @@
           item.error = st.error || '';
           item.logs = Array.isArray(st.logs) ? st.logs : item.logs;
           item.gameAccountId = st.gameAccountId || item.gameAccountId;
+          item.captchaBusy = !!st.captchaBusy;
+          item.captchaCode = st.captchaCode || '';
           if (st.captchaDataUrl) item.captchaDataUrl = st.captchaDataUrl;
           $('regCaptchaInput').value = '';
           renderQueue();
@@ -648,6 +770,26 @@
           $('regCaptchaInput').focus();
         } catch (err) {
           toast(err.message, true);
+        }
+      });
+      $('btnRegAutoSolve').addEventListener('click', async () => {
+        const item = activeIdx >= 0 ? regQueue[activeIdx] : null;
+        if (!item?.sessionId) return toast('Önce kuyruğu başlatın', true);
+        try {
+          const st = await api('POST', `/api/register/${encodeURIComponent(item.sessionId)}/auto-solve`, {});
+          item.phase = st.phase;
+          item.error = st.error || '';
+          item.logs = Array.isArray(st.logs) ? st.logs : item.logs;
+          item.autoCaptcha = !!st.autoCaptcha;
+          item.captchaBusy = !!st.captchaBusy;
+          item.captchaCode = st.captchaCode || '';
+          $('regAutoCaptcha').checked = true;
+          saveRegPrefs();
+          renderQueue();
+          ensurePollLoop();
+          toast('OCR arka planda çözüyor');
+        } catch (err) {
+          toast(err.message || 'CAPTCHA otomatik çözülemedi', true);
         }
       });
       $('btnRegSubmit').addEventListener('click', submitActiveCaptcha);

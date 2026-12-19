@@ -301,7 +301,7 @@ bool SocialState::Apply(Packet& packet, uint32 selfId, SocialEvent& event, std::
                     }
                     PartyMember m;
                     m.id = uint32(uint16(id));
-                    m.leader = r.get<uint8>() == 100;
+                    const uint8 leaderFlag = r.get<uint8>();
                     m.name = Text16(r);
                     m.maxHp = r.get<int16>();
                     m.hp = r.get<int16>();
@@ -312,6 +312,22 @@ bool SocialState::Apply(Packet& packet, uint32 selfId, SocialEvent& event, std::
                     if (!r.empty())
                         r.get<uint8>(); // ulus
                     auto it = std::find_if(m_party.begin(), m_party.end(), [&](const PartyMember& p) { return p.id == m.id; });
+                    if (leaderFlag == 100)
+                    {
+                        for (auto& p : m_party)
+                            p.leader = false;
+                        m.leader = true;
+                    }
+                    else if (it != m_party.end())
+                    {
+                        m.leader = it->leader;
+                    }
+                    else
+                    {
+                        // 1298/1299: SP_PARTY_INSERT 100 bayrağı göndermez; partide henüz lider yoksa ilk gelen üye (index 0) liderdir
+                        const bool hasLeader = std::any_of(m_party.begin(), m_party.end(), [](const PartyMember& p) { return p.leader; });
+                        m.leader = !hasLeader;
+                    }
                     if (it != m_party.end())
                         *it = m;
                     else if (m_party.size() < 8)
@@ -348,7 +364,12 @@ bool SocialState::Apply(Packet& packet, uint32 selfId, SocialEvent& event, std::
                 if (id == selfId)
                     m_party.clear();
                 else
+                {
                     std::erase_if(m_party, [&](const PartyMember& p) { return p.id == id; });
+                    if (m_isKo1298 && !m_party.empty()
+                        && std::none_of(m_party.begin(), m_party.end(), [](const PartyMember& p) { return p.leader; }))
+                        m_party.front().leader = true;
+                }
                 break;
             }
             case 5:

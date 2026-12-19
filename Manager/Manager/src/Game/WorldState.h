@@ -28,7 +28,7 @@ struct NpcActor
     uint8 type = 0;       // NPC türü (15: adı pakette gelir)
     uint8 nation = 0;
     uint8 level = 0;
-    int16 sellingGroup = 0;
+    uint32 sellingGroup = 0;
     uint8 objectType = 0;
     bool boss = false;
     float size = 1;       // gövde boyu (yakın dövüş menzili)
@@ -40,7 +40,7 @@ struct NpcActor
     // Tür 15: adı pakette gelen özel NPC (oyuncunun evcil hayvanı vb.); yaratık bayrağı taşısa da saldırılmaz
     // objectType != 0 (kapı/anvil/bayrak) veya sellingGroup > 0 (satıcı NPC) asla canavar değildir
     bool IsSpecial() const { return type == 15; }
-    bool IsMonster() const { return kind == 1 && !IsSpecial() && objectType == 0 && sellingGroup <= 0; }
+    bool IsMonster() const { return kind == 1 && !IsSpecial() && objectType == 0 && sellingGroup == 0; }
 };
 
 struct UserActor
@@ -98,6 +98,7 @@ struct ActiveBuff
     uint32 skillId = 0;
     int64_t startedAt = 0; // steady ms
     int64_t expiresAt = 0; // 0: süre bilinmiyor (sunucunun bitiş paketi beklenir)
+    int moveSpeed = 100;   // BUFF_SPEED (6) / BUFF_SPEED2 (40) hareket hızı yüzdesi (100 normal, 150 Swift, 200 Light Feet)
 };
 
 // WIZ_MAGIC_PROCESS olayı (aşama 1-5)

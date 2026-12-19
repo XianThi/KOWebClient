@@ -5,6 +5,7 @@
   "main": "server.js",
   "private": true,
   "scripts": {
+    "init": "node tools/init.js",
     "start": "node server.js"
   },
   "engines": {

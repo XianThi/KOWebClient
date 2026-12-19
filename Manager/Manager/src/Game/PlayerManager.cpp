@@ -36,6 +36,17 @@ std::shared_ptr<PlayerCharacter> PlayerManager::Add(const std::string& name, std
                 return other->PublicTarget();
         return -1;
     });
+    player->SetPeerPosLookup([this](const std::string& characterName, uint16 zone) -> std::optional<Position> {
+        for (const auto& other : All())
+        {
+            if (other->GetStage() != PlayerStage::InGame || other->GetInfo().characterName != characterName)
+                continue;
+            const auto pub = other->GetPublicPosition();
+            if (pub.valid && pub.zone == zone)
+                return pub.pos;
+        }
+        return std::nullopt;
+    });
     player->SetPeerCheck([this](const std::string& characterName) {
         for (const auto& other : All())
             if (other->GetInfo().characterName == characterName)

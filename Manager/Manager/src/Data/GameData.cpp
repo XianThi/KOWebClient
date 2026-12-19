@@ -7,7 +7,10 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <cctype>
+#include <cmath>
 #include <map>
+#include <mutex>
 #include <numeric>
 #include <string_view>
 
@@ -49,6 +52,67 @@ GameData& Instance1298()
         return empty;
     }();
     return data;
+}
+
+std::mutex& Npc1298Mutex()
+{
+    static std::mutex m;
+    return m;
+}
+
+std::vector<NpcPositionRow>& NpcPositions1298Store()
+{
+    static std::vector<NpcPositionRow> rows;
+    return rows;
+}
+
+std::filesystem::path& NpcPositions1298Path()
+{
+    static std::filesystem::path p;
+    return p;
+}
+
+std::string LowerAscii(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return char(std::tolower(c)); });
+    return s;
+}
+
+void SaveNpcPositions1298Locked(const std::filesystem::path& path, const std::vector<NpcPositionRow>& rows)
+{
+    if (path.empty())
+        return;
+    json arr = json::array();
+    for (const auto& r : rows)
+    {
+        arr.push_back({
+            {"id", r.id},
+            {"name", r.name},
+            {"zone", r.zone},
+            {"x", std::round(r.x * 100.f) / 100.f},
+            {"y", std::round(r.y * 100.f) / 100.f},
+            {"z", std::round(r.z * 100.f) / 100.f},
+            {"ssid", r.ssid},
+            {"type", r.type},
+            {"tag", r.tag},
+            {"eventId", r.eventId},
+            {"objectId", r.objectId},
+            {"nation", r.nation},
+        });
+    }
+    const auto tmp = std::filesystem::path(path.wstring() + L".tmp");
+    std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
+    if (!out)
+        return;
+    out << arr.dump(2);
+    out.close();
+    std::error_code ec;
+    std::filesystem::rename(tmp, path, ec);
+    if (ec)
+    {
+        std::filesystem::remove(path, ec);
+        std::filesystem::rename(tmp, path, ec);
+    }
 }
 
 json ReadJsonFile(const std::filesystem::path& file)
@@ -104,7 +168,11 @@ ItemExtGroup ReadItemExtGroup(SqliteDatabase& db, const std::string& table)
     ItemExtGroup group;
     // Kolonlar: SQLite/DataPak_Eslestirme.md (dwBaseID sahip temel eşya, ext_upgrade_raw % 100 artı seviyesi)
     auto stmt = db.Prepare(std::format(
-        "SELECT dwID, dwBaseID, siPriceMultiply, siMaxDurability, byMagicOrRare, ext_upgrade_raw, szHeader FROM \"{}\" ORDER BY dwID;", table));
+        "SELECT dwID, dwBaseID, siPriceMultiply, siMaxDurability, byMagicOrRare, ext_upgrade_raw, szHeader,"
+        " c008, c014, c021 + c022 + c023 + c024, c030, c031, c032, c033, c034, c035, c036,"
+        " c037 + c038 + c039 + c040 + c041 + c042,"
+        " siNeedLevel, siNeedRank, siNeedTitle, siNeedStrength, siNeedStamina, siNeedDexterity, siNeedInteli, siNeedMagicAttack"
+        " FROM \"{}\" ORDER BY dwID;", table));
     while (stmt.Step())
     {
         ItemExtRow row;
@@ -115,6 +183,19 @@ ItemExtGroup ReadItemExtGroup(SqliteDatabase& db, const std::string& table)
         row.rarity = static_cast<int>(stmt.GetInt(4));
         row.upgrade = static_cast<int>(static_cast<uint32_t>(stmt.GetInt(5)) % 100);
         row.name = stmt.GetText(6);
+        row.damage = static_cast<int>(stmt.GetInt(7));
+        row.defense = static_cast<int>(stmt.GetInt(8));
+        row.elementalDamage = static_cast<int>(stmt.GetInt(9));
+        for (int i = 0; i < 5; ++i)
+            row.bonusStats[i] = static_cast<int>(stmt.GetInt(10 + i));
+        row.bonusHp = static_cast<int>(stmt.GetInt(15));
+        row.bonusMp = static_cast<int>(stmt.GetInt(16));
+        row.resistTotal = static_cast<int>(stmt.GetInt(17));
+        row.needLevel = static_cast<int>(stmt.GetInt(18));
+        row.needRank = static_cast<int>(stmt.GetInt(19));
+        row.needTitle = static_cast<int>(stmt.GetInt(20));
+        for (int i = 0; i < 5; ++i)
+            row.needStats[i] = static_cast<int>(stmt.GetInt(21 + i));
         if (row.key > kMaxExtId)
             throw std::runtime_error(std::format("{}: ExtID {} çok büyük (en fazla {})", table, row.key, kMaxExtId));
         group.rows.push_back(std::move(row));
@@ -191,7 +272,9 @@ void GameData::Load(const std::string& path)
     // Kolonlar: SQLite/DataPak_Eslestirme.md; sarf malzemesi sınıfı ItemConsumable'dan (yoksa 0)
     auto basics = db.Prepare(
         "SELECT o.dwID, o.byExtIndex, o.iPrice, o.byContable, o.siMaxDurability, o.byKind, o.bySellingGroup,"
-        " COALESCE(c.Consumable, 0), o.szName, o.siAttackInterval, o.siAttackRange, o.byNeedRace"
+        " COALESCE(c.Consumable, 0), o.szName, o.siAttackInterval, o.siAttackRange, o.byNeedRace,"
+        " o.byAttachPoint, o.byNeedClass, o.c015, o.c022, o.cNeedLevel, o.byNeedRank, o.byNeedTitle,"
+        " o.byNeedStrength, o.byNeedStamina, o.byNeedDexterity, o.byNeedInteli, o.byNeedMagicAttack"
         " FROM Item_Org_us o LEFT JOIN ItemConsumable c ON c.ItemID = o.dwID ORDER BY o.dwID;");
     while (basics.Step())
     {
@@ -208,6 +291,15 @@ void GameData::Load(const std::string& path)
         row.attackInterval = static_cast<int>(basics.GetInt(9));
         row.attackRange = static_cast<int>(basics.GetInt(10));
         row.needRace = static_cast<int>(basics.GetInt(11));
+        row.attach = static_cast<int>(basics.GetInt(12));
+        row.needClass = static_cast<int>(basics.GetInt(13));
+        row.damage = static_cast<int>(basics.GetInt(14));
+        row.defense = static_cast<int>(basics.GetInt(15));
+        row.needLevel = static_cast<int>(basics.GetInt(16));
+        row.needRank = static_cast<int>(basics.GetInt(17));
+        row.needTitle = static_cast<int>(basics.GetInt(18));
+        for (int i = 0; i < 5; ++i)
+            row.needStats[i] = static_cast<int>(basics.GetInt(19 + i));
         data.itemBasics.push_back(std::move(row));
     }
 
@@ -409,7 +501,7 @@ void GameData::Load(const std::string& path)
         "SELECT m.dwID, m.szName, m.iTarget, m.iNeedLevel, m.iExhaustMSP, m.iExhaustHP, m.consumed_item_id, m.cast_time,"
         " m.recast_time, m.primary_skill_type, m.secondary_skill_type, m.valid_distance, m.iFlyingFX,"
         " COALESCE(t2.c005, 1), COALESCE(t3.c002, 0), COALESCE(t3.c003, 0), COALESCE(t4.c001, 0), COALESCE(t4.c003, 0),"
-        " m.required_item_id, COALESCE(t5.c001, 0), COALESCE(t8.c001, 0)"
+        " m.required_item_id, COALESCE(t5.c001, 0), COALESCE(t8.c001, 0), COALESCE(t4.c005, 100)"
         " FROM Skill_Magic_Main_us m"
         " LEFT JOIN Skill_Magic_2 t2 ON t2.c000 = m.dwID"
         " LEFT JOIN Skill_Magic_3 t3 ON t3.c000 = m.dwID"
@@ -440,6 +532,7 @@ void GameData::Load(const std::string& path)
         row.requiredWeapon = static_cast<int>(skills.GetInt(18));
         row.cureType = row.HasType(5) ? static_cast<int>(skills.GetInt(19)) : 0;
         row.warpType = row.HasType(8) ? static_cast<int>(skills.GetInt(20)) : 0;
+        row.buffMoveSpeed = static_cast<int>(skills.GetInt(21));
         // Aynı eşyayı tüketen birden çok skill varsa en küçük kimlikli olan (istemcinin eşya kullanımı)
         if (row.consumedItem)
         {
@@ -502,7 +595,9 @@ void GameData::Load1298(const std::string& dir)
             row.countable = val.value("contable", 0);
             row.maxDurability = val.value("durability", 0);
             row.kind = val.value("class", 0);
+            row.attach = val.value("attach", -1);
             row.saleType = val.value("sale_type", 0);
+            row.sellGroup = val.value("sell_group", 0);
             if (const auto it = baseConsumables.find(id); it != baseConsumables.end())
                 row.consumable = it->second;
             else if (id == 910100000)
@@ -511,7 +606,20 @@ void GameData::Load1298(const std::string& dir)
                 row.consumable = 2;
             row.attackInterval = val.value("interval", 0);
             row.attackRange = val.value("range", 0);
+            row.damage = val.value("damage", 0);
+            row.defense = val.value("defense", 0);
             row.needRace = val.value("need_race", 0);
+            row.needClass = val.value("need_class", 0);
+            row.needLevel = val.value("need_level", 0);
+            row.needRank = val.value("need_rank", 0);
+            row.needTitle = val.value("need_title", 0);
+            row.needStats = {
+                val.value("need_str", 0),
+                val.value("need_sta", 0),
+                val.value("need_dex", 0),
+                val.value("need_intel", 0),
+                val.value("need_cha", 0),
+            };
             row.name = val.value("name", std::string());
             merged[id] = std::move(row);
             ++items1298;
@@ -548,6 +656,32 @@ void GameData::Load1298(const std::string& dir)
             row.durability = val.value("durability", 0);
             row.rarity = val.value("magic_or_rare", 0);
             row.upgrade = static_cast<int>(extId % 10);
+            row.damage = val.value("damage", 0);
+            row.defense = val.value("defense", 0);
+            row.elementalDamage = val.value("dmg_fire", 0) + val.value("dmg_ice", 0)
+                + val.value("dmg_thunder", 0) + val.value("dmg_poison", 0);
+            row.bonusStats = {
+                val.value("bonus_str", 0),
+                val.value("bonus_sta", 0),
+                val.value("bonus_dex", 0),
+                val.value("bonus_intel", 0),
+                val.value("bonus_cha", 0),
+            };
+            row.bonusHp = val.value("bonus_hp", 0);
+            row.bonusMp = val.value("bonus_mp", 0);
+            row.resistTotal = val.value("resist_fire", 0) + val.value("resist_ice", 0)
+                + val.value("resist_elec", 0) + val.value("resist_magic", 0)
+                + val.value("resist_poison", 0) + val.value("resist_curse", 0);
+            row.needLevel = val.value("need_level", 0);
+            row.needRank = val.value("need_rank", 0);
+            row.needTitle = val.value("need_title", 0);
+            row.needStats = {
+                val.value("need_str", 0),
+                val.value("need_sta", 0),
+                val.value("need_dex", 0),
+                val.value("need_intel", 0),
+                val.value("need_cha", 0),
+            };
             row.name = val.value("header", std::string());
             byGroup[static_cast<int>(groupIdx)].push_back(std::move(row));
             ++exts1298;
@@ -583,6 +717,32 @@ void GameData::Load1298(const std::string& dir)
             row.durability = val.value("durability", 0);
             row.rarity = val.value("magic_or_rare", 0);
             row.upgrade = static_cast<int>(row.key % 10);
+            row.damage = val.value("damage", 0);
+            row.defense = val.value("defense", 0);
+            row.elementalDamage = val.value("dmg_fire", 0) + val.value("dmg_ice", 0)
+                + val.value("dmg_thunder", 0) + val.value("dmg_poison", 0);
+            row.bonusStats = {
+                val.value("bonus_str", 0),
+                val.value("bonus_sta", 0),
+                val.value("bonus_dex", 0),
+                val.value("bonus_intel", 0),
+                val.value("bonus_cha", 0),
+            };
+            row.bonusHp = val.value("bonus_hp", 0);
+            row.bonusMp = val.value("bonus_mp", 0);
+            row.resistTotal = val.value("resist_fire", 0) + val.value("resist_ice", 0)
+                + val.value("resist_elec", 0) + val.value("resist_magic", 0)
+                + val.value("resist_poison", 0) + val.value("resist_curse", 0);
+            row.needLevel = val.value("need_level", 0);
+            row.needRank = val.value("need_rank", 0);
+            row.needTitle = val.value("need_title", 0);
+            row.needStats = {
+                val.value("need_str", 0),
+                val.value("need_sta", 0),
+                val.value("need_dex", 0),
+                val.value("need_intel", 0),
+                val.value("need_cha", 0),
+            };
             row.name = val.value("header", std::string());
             data.itemExtExact.emplace(itemId, std::move(row));
         }
@@ -630,6 +790,7 @@ void GameData::Load1298(const std::string& dir)
             {
                 row.buffType = it->value("buff_type", 0);
                 row.buffDuration = it->value("duration", 0);
+                row.buffMoveSpeed = it->value("move_speed", 100);
             }
             if (const auto it = baseSkillTypes.find(id); it != baseSkillTypes.end())
             {
@@ -687,9 +848,80 @@ void GameData::Load1298(const std::string& dir)
         }
     }
 
+    // 1298 dükkan kataloglarını items.json sell_group alanından kur (trade_id = sell_group * 1000)
+    data.shops.clear();
+    {
+        std::map<uint32_t, std::vector<uint32_t>> grouped;
+        for (const auto& b : data.itemBasics)
+        {
+            if (b.sellGroup <= 0)
+                continue;
+            const uint32_t extId = (b.id / 1000000000u) * 1000u + (b.id % 1000u);
+            if (!data.FindItemExtExact(b.id) && !data.FindItemExt(b.extIndex, extId))
+                continue;
+            grouped[uint32_t(b.sellGroup) * 1000u].push_back(b.id);
+        }
+        for (auto& [groupId, ids] : grouped)
+        {
+            auto& pages = data.shops[groupId];
+            for (size_t i = 0; i < ids.size(); i += 24)
+            {
+                std::array<uint32_t, 24> page{};
+                for (size_t j = 0; j < 24 && i + j < ids.size(); ++j)
+                    page[j] = ids[i + j];
+                pages.push_back(page);
+            }
+        }
+    }
+
+    // 1298/1299'da USKO Yeni Moradon NPC konumları kullanılmaz; yalnızca data_1298/npc_positions.json yüklenir
+    data.npcPositions.clear();
+    const auto npcPosPath = root / "npc_positions.json";
+    std::vector<NpcPositionRow> loadedNpcs1298;
+    if (std::filesystem::is_regular_file(npcPosPath))
+    {
+        try
+        {
+            const json arr = ReadJsonFile(npcPosPath);
+            if (arr.is_array())
+            {
+                for (const auto& v : arr)
+                {
+                    if (!v.is_object())
+                        continue;
+                    NpcPositionRow row;
+                    row.id = v.value("id", 0u);
+                    row.name = v.value("name", std::string());
+                    row.zone = v.value("zone", 0);
+                    row.x = v.value("x", 0.f);
+                    row.y = v.value("y", 0.f);
+                    row.z = v.value("z", 0.f);
+                    row.ssid = v.value("ssid", 0u);
+                    row.type = v.value("type", 0);
+                    row.tag = v.value("tag", std::string("ko_1298"));
+                    row.eventId = v.value("eventId", 0u);
+                    row.objectId = v.value("objectId", 0u);
+                    row.nation = v.value("nation", 0);
+                    if (row.id && row.zone > 0 && row.type > 0)
+                        loadedNpcs1298.push_back(std::move(row));
+                }
+            }
+        }
+        catch (const std::exception& ex)
+        {
+            LOG_WARN("1298 npc_positions.json okunamadı: {}", ex.what());
+        }
+    }
+    data.npcPositions = loadedNpcs1298;
+    {
+        std::lock_guard<std::mutex> lock(Npc1298Mutex());
+        NpcPositions1298Path() = npcPosPath;
+        NpcPositions1298Store() = std::move(loadedNpcs1298);
+    }
+
     data.loaded = true;
-    LOG_INFO("1298 oyun verisi yüklendi: {} ({} eşya, {} uzantı, {} tam-ID uzantı, {} skill, {} metin, {} dönüşüm)",
-        dir, items1298, exts1298, data.itemExtExact.size(), skills1298, texts1298, data.disguises.size());
+    LOG_INFO("1298 oyun verisi yüklendi: {} ({} eşya, {} uzantı, {} tam-ID uzantı, {} skill, {} metin, {} dönüşüm, {} NPC konumu)",
+        dir, items1298, exts1298, data.itemExtExact.size(), skills1298, texts1298, data.disguises.size(), data.npcPositions.size());
     Instance1298() = std::move(data);
 }
 
@@ -755,15 +987,56 @@ const ItemBasicRow* GameData::FindItemBasic(uint32_t itemId) const
     return it != itemBasics.end() && it->id == base ? &*it : nullptr;
 }
 
+std::vector<uint32_t> GameData::ShopItems(uint32_t groupId, bool isKo1298) const
+{
+    std::vector<uint32_t> out;
+    if (isKo1298 && groupId >= 1000)
+    {
+        const int grp = int(groupId / 1000);
+        const uint32_t extOff = groupId % 1000;
+        for (const auto& b : itemBasics)
+        {
+            if (b.sellGroup != grp)
+                continue;
+            const uint32_t fullId = b.id + extOff;
+            const uint32_t extId = (fullId / 1000000000u) * 1000u + (fullId % 1000u);
+            if (!FindItemExtExact(fullId) && !FindItemExt(b.extIndex, extId))
+                continue;
+            out.push_back(fullId);
+        }
+        return out;
+    }
+    const auto it = shops.find(groupId);
+    if (it == shops.end())
+        return out;
+    for (const auto& page : it->second)
+        for (uint32_t id : page)
+            if (id)
+                out.push_back(id);
+    return out;
+}
+
 std::optional<GameData::ShopSlot> GameData::FindShopSlot(uint32_t group, uint32_t itemId) const
 {
-    const auto it = shops.find(group);
-    if (it == shops.end())
-        return std::nullopt;
-    for (size_t page = 0; page < it->second.size(); ++page)
-        for (size_t slot = 0; slot < 24; ++slot)
-            if (it->second[page][slot] == itemId)
-                return ShopSlot{uint8_t(page), uint8_t(slot)};
+    if (const auto it = shops.find(group); it != shops.end())
+    {
+        for (size_t page = 0; page < it->second.size(); ++page)
+            for (size_t slot = 0; slot < 24; ++slot)
+                if (it->second[page][slot] == itemId)
+                    return ShopSlot{uint8_t(page), uint8_t(slot)};
+    }
+    // 1298: uzantılı dükkanlar (trade_id = sell_group * 1000 + ext, ör. +1/+3 eşya satıcıları)
+    if (group >= 1000)
+    {
+        const int grp = int(group / 1000);
+        const uint32_t extOff = group % 1000;
+        if (const auto* basic = FindItemBasic(itemId); basic && basic->sellGroup == grp && (itemId % 1000) == extOff)
+        {
+            const uint32_t extId = (itemId / 1000000000u) * 1000u + (itemId % 1000u);
+            if (FindItemExtExact(itemId) || FindItemExt(basic->extIndex, extId))
+                return ShopSlot{0, 0};
+        }
+    }
     return std::nullopt;
 }
 
@@ -773,4 +1046,70 @@ const NpcPositionRow* GameData::FindNpcPosition(uint32_t id) const
         if (row.id == id)
             return &row;
     return nullptr;
+}
+
+std::vector<NpcPositionRow> GameData::NpcPositions(bool isKo1298)
+{
+    if (!isKo1298)
+        return Instance().npcPositions;
+    std::lock_guard<std::mutex> lock(Npc1298Mutex());
+    return NpcPositions1298Store();
+}
+
+std::optional<NpcPositionRow> GameData::FindNpcPositionById(uint32_t id, bool isKo1298)
+{
+    if (!isKo1298)
+    {
+        if (const auto* row = Instance().FindNpcPosition(id))
+            return *row;
+        return std::nullopt;
+    }
+    std::lock_guard<std::mutex> lock(Npc1298Mutex());
+    for (const auto& row : NpcPositions1298Store())
+        if (row.id == id)
+            return row;
+    return std::nullopt;
+}
+
+bool GameData::RecordNpcPosition1298(const NpcPositionRow& incoming)
+{
+    if (incoming.zone <= 0 || incoming.type <= 0 || incoming.name.empty())
+        return false;
+    std::lock_guard<std::mutex> lock(Npc1298Mutex());
+    auto& store = NpcPositions1298Store();
+    const std::string lowName = LowerAscii(incoming.name);
+    for (auto& existing : store)
+    {
+        if (existing.zone != incoming.zone || existing.type != incoming.type)
+            continue;
+        const float d = float(std::hypot(double(existing.x) - incoming.x, double(existing.z) - incoming.z));
+        const bool sameSsid = incoming.ssid != 0 && existing.ssid == incoming.ssid;
+        const bool sameName = LowerAscii(existing.name) == lowName && d <= 25.f;
+        if (!sameSsid && !sameName)
+            continue;
+        const bool needUpdate = (existing.ssid == 0 && incoming.ssid != 0) || d > 8.f;
+        if (!needUpdate)
+            return false;
+        existing.x = incoming.x;
+        existing.y = incoming.y;
+        existing.z = incoming.z;
+        if (incoming.ssid)
+            existing.ssid = incoming.ssid;
+        SaveNpcPositions1298Locked(NpcPositions1298Path(), store);
+        return true;
+    }
+    NpcPositionRow added = incoming;
+    if (added.id == 0)
+    {
+        uint32_t nextId = 800001;
+        for (const auto& r : store)
+            if (r.id >= nextId)
+                nextId = r.id + 1;
+        added.id = nextId;
+    }
+    if (added.tag.empty())
+        added.tag = "ko_1298";
+    store.push_back(added);
+    SaveNpcPositions1298Locked(NpcPositions1298Path(), store);
+    return true;
 }

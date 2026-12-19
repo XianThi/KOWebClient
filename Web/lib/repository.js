@@ -53,7 +53,7 @@ const SCHEMAS = {
   game_accounts: {
     id: ['id'], account: ['account'], password: ['password'], hwid: ['hwid'], label: ['label'], description: ['description'],
     serverName: ['server_name'], channelName: ['channel_name'], characterName: ['character_name'],
-    isActive: ['is_active', 'bool'], createdAt: ['created_at', 'date'],
+    isActive: ['is_active', 'bool'], archived: ['archived', 'bool'], archivedAt: ['archived_at', 'intnull'], archivedReason: ['archived_reason'], createdAt: ['created_at', 'date'],
   },
   item_rule_sets: {
     id: ['id'], accountId: ['account_id'], serverName: ['server_name'], characterName: ['character_name'], rules: ['rules', 'json'],
@@ -65,7 +65,7 @@ const SCHEMAS = {
   },
   characters: {
     id: ['id'], accountId: ['account_id'], gameAccountId: ['game_account_id'], serverId: ['server_id'], name: ['name'], proxyId: ['proxy_id'], note: ['note'],
-    manager: ['manager'], activeProxyId: ['active_proxy_id'], createdAt: ['created_at', 'date'],
+    manager: ['manager'], activeProxyId: ['active_proxy_id'], archived: ['archived', 'bool'], archivedAt: ['archived_at', 'intnull'], archivedReason: ['archived_reason'], createdAt: ['created_at', 'date'],
   },
   groups: {
     id: ['id'], name: ['name'], leaderKey: ['leader_key'], members: ['members', 'json'], policy: ['policy', 'jsonobj'],
@@ -101,7 +101,11 @@ const SCHEMAS = {
     characterName: ['character_name'], nation: ['nation', 'int'], job: ['job'],
     serverId: ['server_id'], manager: ['manager'], proxyId: ['proxy_id'],
     registerProxyId: ['register_proxy_id'], mailProxyId: ['mail_proxy_id'],
-    autoCreateInGame: ['auto_create_in_game', 'bool'], verifyUrl: ['verify_url'],
+    autoCreateInGame: ['auto_create_in_game', 'bool'],
+    autoCaptcha: ['auto_captcha', 'bool'],
+    captchaAttempts: ['captcha_attempts', 'int'],
+    captchaCode: ['captcha_code'],
+    verifyUrl: ['verify_url'],
     gameAccountId: ['game_account_id'], error: ['error'], logs: ['logs', 'json'],
     createdAt: ['created_at', 'date'], updatedAt: ['updated_at', 'date'],
   },

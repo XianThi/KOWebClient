@@ -137,6 +137,14 @@ struct AssistantProfile
         bool enabled = false;
         int percent = 25; // 0-100
     };
+    // Farmda düşen daha iyi eşyaları otomatik giyme (ırk, sınıf, job ve temel stat kontrolü ile)
+    struct AutoEquip
+    {
+        bool enabled = false;
+        bool armor = true;          // zırh ve takılar (kafa, göğüs, pantolon, eldiven, bot, küpe, kolye, yüzük, kemer)
+        bool weapons = true;        // silahlar (sınıf ve silah türüne uyumlu)
+        bool sameWeaponType = true; // elde silah varsa yalnızca aynı silah kategorisi ve el tipiyle (1H/2H) değiştir
+    };
 
     bool enabled = false;
     Potion hp, mp;
@@ -147,6 +155,7 @@ struct AssistantProfile
     Rest rest;
     Party party;
     Speed speed;
+    AutoEquip autoEquip;
     bool useGenie = false; // av sunucu Genie'sinde: asistan Genie'yi başlatır / şarj eder, ölümü ve dönüşü yönetir
 
     // Hatalı alanda std::runtime_error fırlatır
@@ -188,6 +197,7 @@ struct AssistantContext
     const WorldState& world;
     int64_t now = 0;              // steady ms
     bool moving = false;
+    bool manualMoving = false;    // el ile / şablon / NPC yürüyüşü sürerken parti takibi bölemez
     bool casting = false;
     bool basicReady = false;
     float attackRange = 2;        // silah menzili (metre; hedef boyutları dahil)

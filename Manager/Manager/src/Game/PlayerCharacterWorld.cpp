@@ -268,7 +268,7 @@ void PlayerCharacter::RegisterGameHandlers()
     m_router.On(WIZ_USER_ACHIEVE, [this](Packet& packet) { if (!m_world.isKo1298) RecvAchievement(packet); });
     m_router.On(WIZ_KNIGHTS_PROCESS, [this](Packet& packet) { RecvKnights(packet); });
     m_router.On(WIZ_SURROUNDING_USER, [this](Packet& packet) { if (!m_world.isKo1298) RecvUserInfo(packet); });
-    for (uint8 opcode : {WIZ_GENIE, WIZ_MINING, WIZ_LOYALTY_CHANGE, WIZ_ZONEABILITY})
+    for (uint8 opcode : {WIZ_GENIE, WIZ_MINING, WIZ_LOYALTY_CHANGE, WIZ_ZONEABILITY, WIZ_CLASS_CHANGE})
         m_router.On(opcode, [this, opcode](Packet& packet) {
             if (m_world.isKo1298 && (opcode == WIZ_GENIE || opcode == WIZ_MINING))
                 return;
@@ -297,6 +297,13 @@ void PlayerCharacter::RegisterGameHandlers()
         RecvWorld(packet);
     });
     m_router.On(WIZ_SPEEDHACK_CHECK, [this](Packet& packet) { RecvSpeedHackCheck(packet); });
+    // 1298/1299 WIZ_HARPY_BAN (0x81): oyun içi ban bildirimi
+    m_router.On(WIZ_STORY, [this](Packet&) {
+        if (!m_world.isKo1298)
+            return;
+        LOG_WARN("[{}] Oyun içi ban bildirimi alındı (0x81 WIZ_HARPY_BAN)!", GetName());
+        FailLogin("Hesap engelli (oyun içi ban)", true);
+    });
 }
 
 void PlayerCharacter::RecvWorld(Packet& packet)
@@ -505,6 +512,7 @@ void PlayerCharacter::PublishWorld()
     summary["skillPoints"] = m_state.skillPoints; // Web: açılmamış skill'ler
     std::lock_guard lock(m_errorMutex);
     m_worldSummary = std::move(summary);
+    m_publicPos = {m_world.zone, m_world.pos, m_world.positionKnown};
 }
 
 // ------------------------------------------------------------------------------------------------

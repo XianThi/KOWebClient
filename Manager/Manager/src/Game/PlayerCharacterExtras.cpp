@@ -466,6 +466,50 @@ void PlayerCharacter::RecvExtras(Packet& packet)
             }
             break;
         }
+        case WIZ_CLASS_CHANGE:
+        {
+            const uint8 sub = r.get<uint8>();
+            if (sub != 2 || r.remaining() < 1) // 2 = CLASS_CHANGE_RESULT
+                return;
+            const uint8 result = r.get<uint8>();
+            if (result == 1) // RESULT_SUCCESS: 10. seviye ilk sınıf yükseltme (skill açma) onaylandı
+            {
+                int16 nextClass = 0;
+                switch (m_state.classId)
+                {
+                case 101: nextClass = 105; break; // Karus Warrior -> Berserker
+                case 102: nextClass = 107; break; // Karus Rogue -> Hunter
+                case 103: nextClass = 109; break; // Karus Mage -> Sorcerer
+                case 104: nextClass = 111; break; // Karus Priest -> Shaman
+                case 201: nextClass = 205; break; // El Morad Warrior -> Blade
+                case 202: nextClass = 207; break; // El Morad Rogue -> Ranger
+                case 203: nextClass = 209; break; // El Morad Mage -> Mage
+                case 204: nextClass = 211; break; // El Morad Priest -> Cleric
+                default: break;
+                }
+                if (nextClass > 0)
+                {
+                    const int16 prevClass = m_state.classId;
+                    m_state.classId = nextClass;
+                    Packet out(WIZ_CLASS_CHANGE);
+                    out << uint8(2) << nextClass;
+                    SendGame(out);
+                    UpdateInfo([&](CharacterInfo& info) { m_state.Fill(info); });
+                    LOG_INFO("[{}] Sınıf yükseltildi (Job Change / Skill açma): {} -> {}", GetName(), prevClass, nextClass);
+                }
+                else
+                {
+                    LOG_INFO("[{}] Sınıf yükseltme (WIZ_CLASS_CHANGE) onaylandı (mevcut sınıf: {})", GetName(), m_state.classId);
+                }
+            }
+            else if (result == 2)
+                LOG_WARN("[{}] Sınıf yükseltme: seviye henüz yetersiz (NOT_YET)", GetName());
+            else if (result == 3)
+                LOG_INFO("[{}] Sınıf zaten yükseltilmiş (ALREADY)", GetName());
+            else if (result == 4)
+                LOG_WARN("[{}] Sınıf yükseltme sunucu tarafından reddedildi (FAILURE)", GetName());
+            break;
+        }
         default:
             return;
         }

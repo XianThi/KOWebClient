@@ -46,7 +46,7 @@ const PROTOCOL_PROFILES = {
     description: '1298/1299 MYKO ve klasik PVP sunucuları: şifresiz lobi (F5/F3), düz metin şifre, 2B JvCryption, 3 karakter slotu, X3/Captcha/OTP kapalı.',
     defaults: {
       protocol: 'ko_1298',
-      clientVersion: 1298,
+      clientVersion: 1299,
       gameHostMode: 'from_lobby',
       transport: {
         mode: 'tcp',

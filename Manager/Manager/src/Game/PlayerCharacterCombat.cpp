@@ -376,6 +376,7 @@ void PlayerCharacter::TickAssistant(int64_t now)
     AssistantContext context{m_state, m_world};
     context.now = now;
     context.moving = IsMoving();
+    context.manualMoving = (m_motion.active || m_motion.pending) && m_motion.owner != "assistant";
     context.casting = m_combat.castingSkill != 0;
     context.basicReady = now >= m_combat.nextBasicAt;
     context.attackRange = AttackRange(targetNpc);
@@ -415,6 +416,14 @@ void PlayerCharacter::TickAssistant(int64_t now)
         {
             m.visible = true;
             m.pos = user->second.pos;
+        }
+        else if (member.leader && m_peerPos)
+        {
+            if (auto peerPos = m_peerPos(member.name, m_world.zone))
+            {
+                m.visible = true;
+                m.pos = *peerPos;
+            }
         }
         if (m.leader && m.id != m_world.selfId && m_peerTarget)
             context.leaderTarget = m_peerTarget(member.name);

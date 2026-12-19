@@ -20,6 +20,7 @@
     use_item: 'Eşya Kullan',
     stat_point: 'Stat Puanı',
     skill_point: 'Skill Puanı',
+    auto_skills: 'Açık Skilleri Diz',
     town: 'Kasabaya Dön (Town)',
     sit: 'Otur / Kalk',
     wait: 'Bekle',
@@ -366,6 +367,22 @@
             <option value="8" ${Number(p.tree) === 8 ? 'selected' : ''}>8 - Master</option>
           </select>
         </label>` + field('count', 'Puan Adedi', 'number', '1');
+      case 'auto_skills':
+        return field('trees', 'Ağaçlar (ör: 5,6 · boş: hepsi)', 'text', '')
+          + field('maxAttack', 'Max Atak Skill', 'number', '4')
+          + `<label class="field">Mod
+            <select data-p="mode">
+              <option value="replace" ${p.mode !== 'prepend' ? 'selected' : ''}>Listeyi Yenile (replace)</option>
+              <option value="prepend" ${p.mode === 'prepend' ? 'selected' : ''}>Başa Ekle (prepend)</option>
+            </select>
+          </label>`
+          + `<div class="inline-form" style="gap:10px;flex-wrap:wrap;grid-column:1/-1">
+            <label class="check"><input type="checkbox" data-pbool="attack" ${p.attack !== false ? 'checked' : ''}> Atak</label>
+            <label class="check"><input type="checkbox" data-pbool="includeAoe" ${p.includeAoe ? 'checked' : ''}> AoE dahil</label>
+            <label class="check"><input type="checkbox" data-pbool="debuff" ${p.debuff ? 'checked' : ''}> DB (Debuff)</label>
+            <label class="check"><input type="checkbox" data-pbool="buffs" ${p.buffs ? 'checked' : ''}> Kendi Buff</label>
+            <label class="check"><input type="checkbox" data-pbool="party" ${p.party ? 'checked' : ''}> Parti Heal/Buff/Cure</label>
+          </div>`;
       case 'town':
         return '<div class="hint">Karakter kasabaya (Town) ışınlanır ve 2.5 sn bekler.</div>';
       case 'sit':

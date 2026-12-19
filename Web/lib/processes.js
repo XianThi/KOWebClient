@@ -363,6 +363,11 @@ class ProcessSupervisor {
     return this.exclusive(id, async () => {
       const proc = this.require(id);
       if (this.isRunning(proc)) await this.stopUnlocked(id);
+      for (const character of this.repo.characters()) {
+        if (character.manager === proc.managerName) {
+          await this.repo.updateCharacter(character.id, { manager: null, activeProxyId: null }).catch(() => {});
+        }
+      }
       await this.repo.deleteProcess(proc.id);
       fs.rmSync(this.instanceDir(proc), { recursive: true, force: true });
       if (!this.hub.managers.get(proc.managerName)?.online) this.hub.forgetManager(proc.managerName);

@@ -1,0 +1,72 @@
+[
+  {
+    "eventId": 0,
+    "id": 800001,
+    "name": "Inn hostess",
+    "nation": 2,
+    "objectId": 0,
+    "ssid": 12000,
+    "tag": "ko_1298",
+    "type": 3,
+    "x": 367.0,
+    "y": 0.0,
+    "z": 424.0,
+    "zone": 21
+  },
+  {
+    "eventId": 0,
+    "id": 800002,
+    "name": "Ptoi[Healing potion]",
+    "nation": 1,
+    "objectId": 0,
+    "ssid": 21510,
+    "tag": "ko_1298",
+    "type": 4,
+    "x": 346.0,
+    "y": 0.0,
+    "z": 294.0,
+    "zone": 21
+  },
+  {
+    "eventId": 0,
+    "id": 800003,
+    "name": "Pabian[Healing potion]",
+    "nation": 2,
+    "objectId": 0,
+    "ssid": 11510,
+    "tag": "ko_1298",
+    "type": 4,
+    "x": 264.0,
+    "y": 0.0,
+    "z": 380.0,
+    "zone": 21
+  },
+  {
+    "eventId": 0,
+    "id": 800004,
+    "name": "Nauke[Arms]",
+    "nation": 1,
+    "objectId": 0,
+    "ssid": 22100,
+    "tag": "ko_1298",
+    "type": 1,
+    "x": 363.0,
+    "y": 0.0,
+    "z": 352.0,
+    "zone": 21
+  },
+  {
+    "eventId": 0,
+    "id": 800005,
+    "name": "Rudien[Sundries]",
+    "nation": 1,
+    "objectId": 0,
+    "ssid": 2040,
+    "tag": "ko_1298",
+    "type": 1,
+    "x": 395.0,
+    "y": 0.0,
+    "z": 403.0,
+    "zone": 21
+  }
+]

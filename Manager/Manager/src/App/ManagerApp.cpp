@@ -188,23 +188,23 @@ void ManagerApp::Start()
         {
             std::u8string utf8 = dataPath.u8string();
             GameData::Load(std::string(utf8.begin(), utf8.end()));
-            const auto dir1298 = dataPath.parent_path() / "data_1298";
-            if (std::filesystem::is_directory(dir1298))
-            {
-                const std::u8string u1298 = dir1298.u8string();
-                try
-                {
-                    GameData::Load1298(std::string(u1298.begin(), u1298.end()));
-                }
-                catch (const std::exception &ex)
-                {
-                    LOG_ERROR("1298 oyun verisi (data_1298) yüklenemedi: {}", ex.what());
-                }
-            }
         }
         catch (const std::exception &ex)
         {
             LOG_ERROR("Oyun verisi (Data.db) yüklenemedi: {}", ex.what());
+        }
+        const auto dir1298 = dataPath.parent_path() / "data_1298";
+        if (std::filesystem::is_directory(dir1298))
+        {
+            const std::u8string u1298 = dir1298.u8string();
+            try
+            {
+                GameData::Load1298(std::string(u1298.begin(), u1298.end()));
+            }
+            catch (const std::exception &ex)
+            {
+                LOG_ERROR("1298 oyun verisi (data_1298) yüklenemedi: {}", ex.what());
+            }
         }
         std::filesystem::path bakes = m_config.bakesDir.empty() ? dataPath.parent_path() / "Bakes" : Utf8Path(m_config.bakesDir);
         if (bakes.is_relative() && !m_config.baseDir.empty())

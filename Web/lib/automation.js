@@ -3,6 +3,8 @@
 // Karakter otomasyon ayarları: Web saklar (character_settings + item_rule_sets), Manager uygular.
 // Karakter oyuna girdiğinde ve ayar değiştiğinde ayarlar player.action ile Manager'a gönderilir; Manager diske yazmaz.
 
+const { applyAutoSkills } = require('./skill-planner');
+
 const SECTION_ACTIONS = [
   // [ayar bölümü, Manager eylemi, argüman adı]
   ['assistant', 'assistant.configure', 'profile'],
@@ -33,7 +35,19 @@ function defaultSettings() {
         buffs: [], buffRefreshSeconds: 0, follow: false, followDistance: 4, followSpread: false, assist: false,
         cure: false, partyCure: true, healMembers: [] },
       speedBooster: { enabled: false, percent: 25 },
+      autoEquip: { enabled: false, armor: true, weapons: true, sameWeaponType: true },
       useGenie: false,
+      autoSkills: {
+        enabled: false,
+        attack: true,
+        debuff: false,
+        buffs: false,
+        party: false,
+        trees: [],
+        includeAoe: false,
+        maxAttack: 4,
+        mode: 'replace',
+      },
     },
     services: {
       enabled: false,
@@ -87,10 +101,12 @@ function identityOf(player) {
 }
 
 class Automation {
-  constructor({ repo, hub }) {
+  constructor({ repo, hub, tooltips = null }) {
     this.repo = repo;
     this.hub = hub;
+    this.tooltips = tooltips;
     this.inGame = new Map(); // "manager/player" -> oyunda mı (geçişte ayarlar gönderilir)
+    this.skillSig = new Map(); // "manager/player" -> `${classId}|${level}|${skillPoints}`
     hub.onStatus = (managerName, status) => this.onStatus(managerName, status);
   }
 
@@ -117,8 +133,39 @@ class Automation {
       const was = this.inGame.get(key) || false;
       this.inGame.set(key, nowInGame);
       if (nowInGame && !was) this.pushAll(managerName, player).catch((err) => console.warn(`[otomasyon] ${key}: ${err.message}`));
+      if (nowInGame && this.tooltips && player.world?.classId) {
+        const w = player.world;
+        const sig = `${w.classId}|${w.level || 0}|${Array.isArray(w.skillPoints) ? w.skillPoints.join(',') : ''}`;
+        if (this.skillSig.get(key) !== sig) {
+          this.skillSig.set(key, sig);
+          this.syncAutoSkills(managerName, player).catch((err) => console.warn(`[otomasyon] autoSkills ${key}: ${err.message}`));
+        }
+      } else if (!nowInGame) {
+        this.skillSig.delete(key);
+      }
     }
-    for (const key of this.inGame.keys()) if (key.startsWith(`${managerName}/`) && !seen.has(key)) this.inGame.delete(key);
+    for (const key of this.inGame.keys()) if (key.startsWith(`${managerName}/`) && !seen.has(key)) {
+      this.inGame.delete(key);
+      this.skillSig.delete(key);
+    }
+  }
+
+  async syncAutoSkills(managerName, player, overrideOpts = null) {
+    if (!this.tooltips) return { changed: false };
+    const identity = identityOf(player);
+    const w = player?.world;
+    if (!identity || !w?.classId) return { changed: false };
+    const settings = this.settingsFor(identity.serverName, identity.characterName);
+    const opts = overrideOpts || settings.assistant?.autoSkills;
+    if (!overrideOpts && !opts?.enabled) return { changed: false };
+    const profile = w.isKo1298 ? 'ko_1298' : '';
+    const classSkills = this.tooltips.classSkills(Number(w.classId), profile);
+    if (!classSkills.length) return { changed: false };
+    const res = applyAutoSkills(settings, classSkills, w, opts);
+    if (!res.changed) return res;
+    const saved = await this.save(identity, null, res.settings);
+    await this.pushSection(managerName, player.name, saved, 'assistant');
+    return { ...res, settings: saved };
   }
 
   async action(managerName, playerName, action, args) {

@@ -15,7 +15,7 @@ process.emitWarning = function filtered(warning, ...rest) {
 };
 const { DatabaseSync } = require('node:sqlite');
 
-const SCHEMA_VERSION = 9; // 9: registration_sessions tablosu (kalıcı yarı-otomatik kayıt oturumları)
+const SCHEMA_VERSION = 10; // 10: registration_sessions otomatik CAPTCHA alanları (auto_captcha, captcha_attempts, captcha_code)
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS servers (
@@ -64,6 +64,9 @@ CREATE TABLE IF NOT EXISTS game_accounts (
   server_name TEXT NOT NULL DEFAULT '',
   channel_name TEXT NOT NULL DEFAULT '',
   character_name TEXT NOT NULL DEFAULT '',
+  archived INTEGER NOT NULL DEFAULT 0,
+  archived_at INTEGER NULL,
+  archived_reason TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -77,6 +80,9 @@ CREATE TABLE IF NOT EXISTS characters (
   manager TEXT NULL,
   active_proxy_id TEXT NULL REFERENCES proxies(id) ON DELETE SET NULL,
   game_account_id TEXT NULL REFERENCES game_accounts(id) ON DELETE SET NULL,
+  archived INTEGER NOT NULL DEFAULT 0,
+  archived_at INTEGER NULL,
+  archived_reason TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
   UNIQUE (manager, name)
@@ -232,6 +238,9 @@ CREATE TABLE IF NOT EXISTS registration_sessions (
   register_proxy_id TEXT NOT NULL DEFAULT '',
   mail_proxy_id TEXT NOT NULL DEFAULT '',
   auto_create_in_game INTEGER NOT NULL DEFAULT 0,
+  auto_captcha INTEGER NOT NULL DEFAULT 0,
+  captcha_attempts INTEGER NOT NULL DEFAULT 0,
+  captcha_code TEXT NOT NULL DEFAULT '',
   verify_url TEXT NOT NULL DEFAULT '',
   game_account_id TEXT NOT NULL DEFAULT '',
   error TEXT NOT NULL DEFAULT '',
@@ -254,9 +263,20 @@ function openDatabase(file) {
   // Mevcut veritabanları için hafif sütun / kısıt yükseltmesi
   const serverCols = new Set(db.prepare('PRAGMA table_info(servers)').all().map((c) => c.name));
   if (!serverCols.has('config')) db.exec("ALTER TABLE servers ADD COLUMN config TEXT NOT NULL DEFAULT '{}'");
+  const gaCols = new Set(db.prepare('PRAGMA table_info(game_accounts)').all().map((c) => c.name));
+  if (!gaCols.has('archived')) db.exec('ALTER TABLE game_accounts ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+  if (!gaCols.has('archived_at')) db.exec('ALTER TABLE game_accounts ADD COLUMN archived_at INTEGER NULL');
+  if (!gaCols.has('archived_reason')) db.exec("ALTER TABLE game_accounts ADD COLUMN archived_reason TEXT NOT NULL DEFAULT ''");
+  const chCols = new Set(db.prepare('PRAGMA table_info(characters)').all().map((c) => c.name));
+  if (!chCols.has('archived')) db.exec('ALTER TABLE characters ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+  if (!chCols.has('archived_at')) db.exec('ALTER TABLE characters ADD COLUMN archived_at INTEGER NULL');
+  if (!chCols.has('archived_reason')) db.exec("ALTER TABLE characters ADD COLUMN archived_reason TEXT NOT NULL DEFAULT ''");
   const regCols = new Set(db.prepare('PRAGMA table_info(registration_sessions)').all().map((c) => c.name));
   if (!regCols.has('register_proxy_id')) db.exec("ALTER TABLE registration_sessions ADD COLUMN register_proxy_id TEXT NOT NULL DEFAULT ''");
   if (!regCols.has('mail_proxy_id')) db.exec("ALTER TABLE registration_sessions ADD COLUMN mail_proxy_id TEXT NOT NULL DEFAULT ''");
+  if (!regCols.has('auto_captcha')) db.exec('ALTER TABLE registration_sessions ADD COLUMN auto_captcha INTEGER NOT NULL DEFAULT 0');
+  if (!regCols.has('captcha_attempts')) db.exec('ALTER TABLE registration_sessions ADD COLUMN captcha_attempts INTEGER NOT NULL DEFAULT 0');
+  if (!regCols.has('captcha_code')) db.exec("ALTER TABLE registration_sessions ADD COLUMN captcha_code TEXT NOT NULL DEFAULT ''");
   const proxyTable = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'proxies'").get();
   const proxyCols = new Set(db.prepare('PRAGMA table_info(proxies)').all().map((c) => c.name));
   if (proxyTable?.sql && (!proxyTable.sql.includes("'warp'") || !proxyCols.has('warp_config'))) {

@@ -127,7 +127,8 @@ NpcActor ReadNpc(Reader& r)
     n.level = r.get<uint8>();
     n.pos = ReadPosition(r);
     r.skip(4 + 1); // durum, kapı durumu
-    n.sellingGroup = r.get<int16>();
+    const int16 sg = r.get<int16>();
+    n.sellingGroup = sg > 0 ? uint32(sg) : 0;
     r.skip(2 + 1 + 1); // silah modeli, görünüm bayrağı, olay bayrağı
     if (n.type == 178)
         r.skip(2); // dikey kayma
@@ -210,7 +211,7 @@ NpcActor ReadNpc1298(Reader& r)
     n.ssid = static_cast<uint16>(r.get<int16>());
     n.type = r.get<uint8>();
     n.kind = n.type < 10 ? 1 : 2; // 1298: 0..9 yaratık (NPC_MONSTER..NPC_REFUGEE-1)
-    n.sellingGroup = static_cast<int16>(r.get<uint32>());
+    n.sellingGroup = r.get<uint32>();
     const int16 size = r.get<int16>();
     n.size = size > 0 ? size / 100.f : 1.f;
     r.skip(4 + 4); // weapon1, weapon2
@@ -512,6 +513,9 @@ bool WorldState::Apply(Packet& packet, WorldReply& reply, std::string* error)
         {
             // Bölgedeki NPC'lerin tam listesi (0x83DAE0): kaydı olmayanlar istenir, listede olmayanlar silinir
             const int16 count = ReadCount(r, 999, "bölge NPC");
+            // 1298/1299: count == 0 geldiğinde mevcut NPC listesi silinmez (KnightOnline-Godot _recv_region_list)
+            if (next.isKo1298 && count == 0)
+                return false;
             std::vector<uint32> region;
             region.reserve(count);
             for (int n = 0; n < count; ++n)
@@ -772,7 +776,16 @@ bool WorldState::Apply(Packet& packet, WorldReply& reply, std::string* error)
                     if (const SkillRow* skill = GameData::Get(next.isKo1298).FindSkill(e.skillId); skill && skill->HasType(4) && skill->buffType > 0)
                     {
                         const int64_t now = SteadyMs();
-                        next.buffs[uint8(skill->buffType)] = {e.skillId, now, skill->buffDuration > 0 ? now + skill->buffDuration * 1000ll : 0};
+                        int moveSpeed = 100;
+                        if (skill->buffType == 6 || skill->buffType == 40)
+                        {
+                            if (data[4] > 0 && data[4] <= 300)
+                                moveSpeed = data[4];
+                            else if (skill->buffMoveSpeed > 0)
+                                moveSpeed = skill->buffMoveSpeed;
+                        }
+                        const int durSec = (data[3] > 0 && data[3] <= 7200) ? data[3] : skill->buffDuration;
+                        next.buffs[uint8(skill->buffType)] = {e.skillId, now, durSec > 0 ? now + durSec * 1000ll : 0, moveSpeed};
                     }
             }
             else if (e.phase == 7)

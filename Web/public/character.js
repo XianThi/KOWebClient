@@ -1008,8 +1008,8 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
     const bankNames = new Set((state.gameData?.npcPositions || []).filter((p) => p.type === 3).map((p) => p.name.toLowerCase()));
     for (const r of rows) {
       if (r.kind !== 'npc' || r.monster) continue;
-      r.hasShop = r.sellingGroup > 0 && shopGroups.has(r.sellingGroup * 1000);
-      r.hasBank = bankNames.has(String(r.name || '').toLowerCase()) || /^\[inn hostess\]/i.test(r.name || '');
+      r.hasShop = r.sellingGroup > 0 && (isKo1298() || shopGroups.has(r.sellingGroup * 1000));
+      r.hasBank = bankNames.has(String(r.name || '').toLowerCase()) || /inn hostess/i.test(r.name || '') || r.type === 31;
     }
     rows.sort((a, b) => a.d - b.d);
     const filter = state.settings?.assistant?.attack?.monsterIds || [];
@@ -1233,9 +1233,10 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
   const currentZone = () => state.player?.world?.zone ?? 0;
   const here = () => state.player?.world?.position || [0, 0, 0];
   const typeName = (t) => state.gameData?.npcTypes?.[t] || `Tür ${t}`;
+  const activeNpcPositions = () => (isKo1298() ? state.gameData?.npcPositions1298 : state.gameData?.npcPositions) || [];
   function npcOptions(role, npc) {
     const types = ROLE_TYPES[role];
-    const rows = (state.gameData?.npcPositions || []).filter((p) => p.zone === currentZone() && types.includes(p.type));
+    const rows = activeNpcPositions().filter((p) => p.zone === currentZone() && types.includes(p.type));
     const value = npc?.mode === 'fixed' ? `fixed:${npc.positionId}` : npc?.mode === 'ssid' ? 'ssid' : `nearest:${npc?.type || types[0]}`;
     const options = types.map((t) => [`nearest:${t}`, `En yakın ${typeName(t)} (otomatik)`]);
     for (const p of rows) options.push([`fixed:${p.id}`, `${p.name} · ${typeName(p.type)} · ${fmt1(Math.hypot(p.x - here()[0], p.z - here()[2]))} m`]);
@@ -1245,8 +1246,12 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
   }
   function npcResolved(role, npc) {
     if (npc?.mode !== 'nearest') return '';
-    const rows = (state.gameData?.npcPositions || []).filter((p) => p.zone === currentZone() && p.type === npc.type);
-    if (!rows.length) return `Bu haritada ${escapeHtml(typeName(npc.type))} kaydı yok (Data.db NpcPosition)`;
+    const rows = activeNpcPositions().filter((p) => p.zone === currentZone() && p.type === npc.type);
+    if (!rows.length) {
+      return isKo1298()
+        ? `Bu haritada kayıtlı 1298 ${escapeHtml(typeName(npc.type))} yok — kasabada yanından geçince otomatik öğrenilir veya Çevre → NPC'den seçilebilir`
+        : `Bu haritada ${escapeHtml(typeName(npc.type))} kaydı yok (Data.db NpcPosition)`;
+    }
     const best = rows.map((p) => ({ p, d: Math.hypot(p.x - here()[0], p.z - here()[2]) })).sort((a, b) => a.d - b.d)[0];
     return `Şu an en yakın: ${escapeHtml(best.p.name)} (${fmt1(best.d)} m)`;
   }
@@ -1418,7 +1423,12 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
           </fieldset>
           <fieldset><legend>Hız</legend>
             <div class="cp-grid">${check('assistant.speedBooster.enabled', 'Speed booster')}${num('assistant.speedBooster.percent', 'Ek hız (%)', 0, 100)}</div>
-            <div class="muted small">Yürüyüş hızı bu oranda artar (asistan kapalıyken de geçerli).</div>
+            <div class="muted small">Swift / Sprint / Light Feet hız buff'ları otomatik uygulanır; Speed booster bunun üzerine eklenir (asistan kapalıyken de geçerli).</div>
+          </fieldset>
+          <fieldset><legend>Otomatik Eşya Giyme</legend>
+            <div class="cp-grid">${check('assistant.autoEquip.enabled', 'Daha iyi eşyaları otomatik giy')}${check('assistant.autoEquip.armor', 'Zırh ve takılar')}
+            ${check('assistant.autoEquip.weapons', 'Silahlar')}${check('assistant.autoEquip.sameWeaponType', 'Yalnızca aynı silah türü (1H/2H koru)')}</div>
+            <div class="muted small">Farm sırasında düşen daha iyi eşyaları ırk, sınıf/job ve temel (base) stat kurallarına göre otomatik giyer.</div>
           </fieldset>`;
         else if (sub === 'potion') body = `
           <fieldset><legend>HP iksiri</legend>
@@ -1442,12 +1452,14 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
         else if (sub === 'buff') body = `
           <fieldset><legend>Kendine</legend>
             <div class="muted small">Partiye atılabilen buff'lar da burada; kendine atılır. İyileştirme ve MP skill'leri de seçilebilir.</div>
+            <div class="cp-actions" style="margin-bottom:6px"><button type="button" class="cp-btn" data-autofill="buffs">⚡ Açık kendi bufflarını doldur</button></div>
             ${skillPicker('assistant.buffs', selfSkill)}
             ${selfRows()}
           </fieldset>
           <fieldset><legend>Partiye</legend>
             <div class="cp-grid">${num('assistant.party.buffRefreshSeconds', 'Yenileme (sn, 0: skill süresi)', 0, 3600)}</div>
             <div class="muted small">Parti üyelerine (ve kendine) sırayla atılır.</div>
+            <div class="cp-actions" style="margin-bottom:6px"><button type="button" class="cp-btn" data-autofill="partyBuffs">⚡ Açık parti bufflarını doldur</button></div>
             ${skillPicker('assistant.party.buffs', partyBuff)}
           </fieldset>`;
         else if (sub === 'party') body = `
@@ -1455,6 +1467,7 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
             <div class="cp-grid">${check('assistant.party.heal', 'Üyeleri iyileştir')}${num('assistant.party.healThreshold', 'HP % altında', 1, 99)}
             ${check('assistant.party.groupHeal', 'Grup Heal (2+ kişi eşik altında)')}${check('assistant.party.emergencyHeal', 'Acil Complete Heal (<%35)')}</div>
             <div class="muted small">MP yetersizse alt kademe heal'e otomatik düşülür. Üyeye özel eşik (listede olmayanlar yukarıdaki eşiği kullanır):</div>
+            <div class="cp-actions" style="margin:6px 0"><button type="button" class="cp-btn" data-autofill="partyHeal">⚡ En güçlü Heal / Grup Heal / Cure seç</button></div>
             ${healRows()}
           </fieldset>
           <fieldset><legend>Cure</legend>
@@ -1488,8 +1501,20 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
             <div class="muted small">KS modu: skill arası beklenmez, kutular savaş bitince toplanır. Kite ve grup yaklaşımı farm alanı içinde çalışır.
               Doğuş AoE'si: farm alanında doğuş süresi iki kez düzenli ölçülen yaratığın doğacağı yere, listedeki ilk yer skill'i büyü süresi kadar önce atılır.</div>
           </fieldset>
-          <fieldset><legend>Atak skill'leri</legend>${skillPicker('assistant.attack.skillIds', (k) => k.target === 7 || groundSkill(k))}</fieldset>
+          <fieldset><legend>Atak skill'leri</legend>
+            <div class="cp-actions" style="margin-bottom:6px"><button type="button" class="cp-btn" data-autofill="attack">⚡ Açık en güçlü atak skillerini doldur</button></div>
+            ${skillPicker('assistant.attack.skillIds', (k) => k.target === 7 || groundSkill(k))}</fieldset>
+          <fieldset><legend>Otomatik skill senkronizasyonu (level / puan değişince)</legend>
+            <div class="cp-grid">${check('assistant.autoSkills.enabled', 'Açılan skilleri otomatik sıraya al')}
+            ${check('assistant.autoSkills.attack', 'Atak')}${check('assistant.autoSkills.includeAoe', 'AoE dahil')}
+            ${check('assistant.autoSkills.debuff', 'DB (Debuff)')}${check('assistant.autoSkills.buffs', 'Kendi Buff')}
+            ${check('assistant.autoSkills.party', 'Parti Heal/Buff/Cure')}
+            ${num('assistant.autoSkills.maxAttack', 'Max atak skill', 1, 12)}
+            ${select('assistant.autoSkills.mode', 'Güncelleme modu', [['replace', 'Listeyi yenile'], ['prepend', 'Başa ekle']])}</div>
+            <div class="muted small">Karakter seviye atladığında, sınıf yükselttiğinde veya yeni skill puanı verdiğinde puanı yeten en güçlü skiller otomatik olarak listeye alınır.</div>
+          </fieldset>
           <fieldset><legend>Debuff skill'leri (DB Priest)</legend>
+            <div class="cp-actions" style="margin-bottom:6px"><button type="button" class="cp-btn" data-autofill="debuff">⚡ Açık DB skillerini doldur</button></div>
             ${skillPicker('assistant.attack.debuffSkillIds', (k) => k.type === 4 && (k.target === 7 || [10, 11, 12, 16].includes(k.target)))}
             <div class="muted small">Hedef bazlı takip edilir: tuttuysa süresi boyunca tekrar atılmaz, resist olursa 3 sn sonra yeniden denenir.</div>
           </fieldset>
@@ -1556,6 +1581,15 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
         break;
       }
       case 'services': {
+        if (isKo1298() && Date.now() - (state._gdRefreshAt || 0) > 4000) {
+          state._gdRefreshAt = Date.now();
+          api('GET', '/api/game-data').then((gd) => {
+            if (gd && JSON.stringify(gd.npcPositions1298 || []) !== JSON.stringify(state.gameData?.npcPositions1298 || [])) {
+              state.gameData = gd;
+              renderSettings();
+            }
+          }).catch(() => {});
+        }
         const items = s.services.supply.items || [];
         html = `<fieldset><legend>Genel</legend>
             <div class="cp-grid">${check('services.enabled', 'Hizmetler açık')}${num('services.inventoryTrip.freeSlotsBelow', 'Boş yer bundan azsa', 1, 28)}</div>
@@ -1825,6 +1859,49 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
     const unavoid = e.target.closest('[data-unavoid]');
     if (unavoid) {
       set('assistant.attack.avoid', (get('assistant.attack.avoid') || []).filter((_, i) => i !== Number(unavoid.dataset.unavoid)));
+      renderSettings();
+      return;
+    }
+    const fillBtn = e.target.closest('[data-autofill]');
+    if (fillBtn) {
+      const kind = fillBtn.dataset.autofill;
+      const openSkills = (state.skills || []).filter((s) => !s.emote && unlocked(s));
+      const byStrength = (a, b) => ((b.tree >= 5 ? 1 : 0) - (a.tree >= 5 ? 1 : 0)) || ((b.level || 0) - (a.level || 0)) || ((b.mp || 0) - (a.mp || 0)) || (b.id - a.id);
+      const ground = (s) => [10, 11, 12, 16].includes(s.target);
+      if (kind === 'attack') {
+        const incAoe = !!get('assistant.autoSkills.includeAoe');
+        const maxN = Math.max(1, Math.min(12, Number(get('assistant.autoSkills.maxAttack')) || 4));
+        const ids = openSkills.filter((s) => s.type !== 4 && (s.target === 7 || (incAoe && ground(s)))).sort(byStrength).slice(0, maxN).map((s) => s.id);
+        if (!ids.length) return toast('Açık atak skill bulunamadı', true);
+        set('assistant.attack.skillIds', ids);
+        toast(`${ids.length} açık atak skill dolduruldu (Kaydet ile uygulayın)`);
+      } else if (kind === 'debuff') {
+        const ids = openSkills.filter((s) => s.type === 4 && (s.target === 7 || ground(s))).sort(byStrength).slice(0, 6).map((s) => s.id);
+        if (!ids.length) return toast('Açık DB/debuff skill bulunamadı', true);
+        set('assistant.attack.debuffSkillIds', ids);
+        toast(`${ids.length} açık DB skill dolduruldu (Kaydet ile uygulayın)`);
+      } else if (kind === 'buffs') {
+        const ids = openSkills.filter((s) => s.type === 4 && [1, 2, 6].includes(s.target)).sort(byStrength).slice(0, 6).map((s) => s.id);
+        if (!ids.length) return toast('Açık buff skill bulunamadı', true);
+        const cur = get('assistant.buffs') || [];
+        const byId = new Map(cur.map((b) => [b.skillId, b]));
+        set('assistant.buffs', ids.map((id) => byId.get(id) || { skillId: id, enabled: true, mode: 'buff', threshold: 70, intervalSeconds: 60 }));
+        toast(`${ids.length} açık buff dolduruldu (Kaydet ile uygulayın)`);
+      } else if (kind === 'partyBuffs') {
+        const ids = openSkills.filter((s) => s.type === 4 && [2, 3, 6].includes(s.target)).sort(byStrength).slice(0, 6).map((s) => s.id);
+        if (!ids.length) return toast('Açık parti buff skill bulunamadı', true);
+        set('assistant.party.buffs', ids);
+        toast(`${ids.length} açık parti buff dolduruldu (Kaydet ile uygulayın)`);
+      } else if (kind === 'partyHeal') {
+        const single = openSkills.filter((s) => s.type === 3 && [2, 3].includes(s.target)).sort(byStrength)[0];
+        const grp = openSkills.filter((s) => s.type === 3 && [6, 13, 15].includes(s.target)).sort(byStrength)[0];
+        const hasCure = openSkills.some((s) => s.type === 5);
+        if (!single && !grp && !hasCure) return toast('Açık Heal / Cure skill bulunamadı', true);
+        if (single) set('assistant.party.healSkill', single.id);
+        if (grp) set('assistant.party.groupHealSkill', grp.id);
+        if (hasCure) set('assistant.party.cure', true);
+        toast(`Seçildi: ${[single?.name, grp?.name, hasCure ? 'Cure' : ''].filter(Boolean).join(' · ')} (Kaydet ile uygulayın)`);
+      }
       renderSettings();
       return;
     }

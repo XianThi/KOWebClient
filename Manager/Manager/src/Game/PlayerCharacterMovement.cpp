@@ -111,20 +111,24 @@ void PlayerCharacter::MoveTo(const Position& target, std::string owner, MoveDone
         auto filter = NavigationService::BlockFilter(service ? service->Blocks(m_nav.key) : nullptr);
         RunBlocking(
             "route",
-            [mesh, from, target, path, filter] { *path = mesh->FindPath(from, target, kRouteSnap, filter); },
-            [this, request, path] {
+            [mesh, from, target, path, filter] {
+                *path = mesh->FindPath(from, target, kRouteSnap, filter);
+                if (!path->found)
+                    *path = mesh->FindPath(from, target, kRouteSnap * 3.f, filter);
+            },
+            [this, request, path, from, target] {
                 if (request != m_motion.request || !m_motion.pending)
                     return; // iptal edildi veya yeni hedef geldi
                 m_motion.pending = false;
                 if (!path->found)
                 {
-                    m_motion.lastError = path->failure;
-                    LOG_WARN("[{}] Rota bulunamadı ({}): ({:.1f}, {:.1f}) -> ({:.1f}, {:.1f})", GetName(), path->failure,
-                        m_world.pos.x, m_world.pos.z, m_motion.target.x, m_motion.target.z);
-                    if (auto cb = std::exchange(m_motion.done, {}))
-                        cb(false, path->failure);
-                    ++m_world.revision;
-                    PublishWorld();
+                    // Bake boşluğu veya kenar spawn'da (NAV_NO_PATH) kilitlenmek yerine düz yürüyüşe düş
+                    LOG_DEBUG("[{}] Rota bulunamadı ({}), düz yürüyüşe geçiliyor: ({:.1f}, {:.1f}) -> ({:.1f}, {:.1f})",
+                        GetName(), path->failure, m_world.pos.x, m_world.pos.z, m_motion.target.x, m_motion.target.z);
+                    Position end = target;
+                    if (!std::isfinite(end.y) || end.y >= 1e29f)
+                        end.y = from.y;
+                    StartRoute({from, end}, "straight");
                     return;
                 }
                 StartRoute(std::move(path->points), "route");
@@ -205,9 +209,24 @@ void PlayerCharacter::MoveToAny(std::vector<Position> candidates, std::function<
 
 float PlayerCharacter::RunSpeed() const
 {
+    // Aktif hız buff'ları (1299 KoSkillRules::effective_speed): BUFF_SPEED (6: Swift/Sprint/Light Feet) ve BUFF_SPEED2 (40: yavaşlatma)
+    const int64_t now = SteadyMs();
+    auto buffSpeedPct = [&](uint8 buffType) -> int {
+        const auto it = m_world.buffs.find(buffType);
+        if (it == m_world.buffs.end())
+            return 0;
+        if (it->second.expiresAt > 0 && now > it->second.expiresAt + 3000)
+            return 0;
+        return it->second.moveSpeed;
+    };
+    const int a = buffSpeedPct(6) > 0 ? buffSpeedPct(6) : 100;
+    const int b = buffSpeedPct(40) > 0 ? buffSpeedPct(40) : 100;
+    const int low = std::min(a, b);
+    const int effectivePct = std::clamp(low < 100 ? low : std::max(a, b), 10, 250);
+    const float baseSpeed = kRunSpeed * (float(effectivePct) / 100.f);
     // Speed booster: koşu hızı oranla artar (eski ClientSession::setSpeedBooster)
     const auto& s = m_assistant.Profile().speed;
-    return s.enabled ? kRunSpeed * (1.f + float(s.percent) / 100.f) : kRunSpeed;
+    return s.enabled ? baseSpeed * (1.f + float(s.percent) / 100.f) : baseSpeed;
 }
 
 void PlayerCharacter::StartRoute(std::vector<Position> points, const std::string& mode)

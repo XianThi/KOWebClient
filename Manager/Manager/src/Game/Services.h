@@ -51,8 +51,11 @@ struct ServiceTarget
     std::string name;
     uint16 ssid = 0;
 };
+// Canlı NPC'yi hizmet türüne göre sınıflandırır (1 Sundries/RPR, 3 Banka, 4 Potçu, 0 diğer)
+int ClassifyServiceNpcType(const NpcActor& npc);
 // Hata durumunda boş optional ve error
-std::optional<ServiceTarget> ResolveServiceNpc(const ServiceNpc& npc, uint16 zone, const Position& here, std::string& error);
+std::optional<ServiceTarget> ResolveServiceNpc(const ServiceNpc& npc, uint16 zone, const Position& here, bool isKo1298,
+    const std::unordered_map<uint32, NpcActor>& liveNpcs, std::string& error);
 // Görünen NPC'lerden hedefe uyan (ad / prototip, kayıtlı konuma en yakın)
 const NpcActor* MatchServiceNpc(const std::unordered_map<uint32, NpcActor>& npcs, const ServiceTarget& target);
 

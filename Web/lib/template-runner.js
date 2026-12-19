@@ -13,6 +13,22 @@ const { memberKey } = require('./fleet');
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function posXZ(pos) {
+  if (Array.isArray(pos) && pos.length >= 3) {
+    const x = Number(pos[0]), z = Number(pos[2]);
+    return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+  }
+  if (Array.isArray(pos) && pos.length === 2) {
+    const x = Number(pos[0]), z = Number(pos[1]);
+    return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+  }
+  if (pos && typeof pos === 'object') {
+    const x = Number(pos.x), z = Number(pos.z);
+    return Number.isFinite(x) && Number.isFinite(z) ? { x, z } : null;
+  }
+  return null;
+}
+
 const VALID_PROFILES = new Set(['any', 'ko_1298', 'usko_modern']);
 const VALID_BOT_POLICIES = new Set(['pause_resume', 'stop', 'keep']);
 const STEP_TYPES = new Set([
@@ -20,7 +36,7 @@ const STEP_TYPES = new Set([
   'shop_buy', 'shop_sell', 'shop_repair',
   'bank_deposit', 'bank_withdraw',
   'market_buy_under', 'trade_give',
-  'use_item', 'stat_point', 'skill_point', 'anvil_upgrade',
+  'use_item', 'stat_point', 'skill_point', 'auto_skills', 'anvil_upgrade',
   'town', 'sit', 'wait', 'assistant', 'party_join', 'branch',
 ]);
 
@@ -60,12 +76,13 @@ function uniqueNames(existing, additions) {
 }
 
 class TemplateRunner {
-  constructor({ repo, hub, access, automation, fleet }) {
+  constructor({ repo, hub, access, automation, fleet, tooltips = null }) {
     this.repo = repo;
     this.hub = hub;
     this.access = access;
     this.automation = automation;
     this.fleet = fleet;
+    this.tooltips = tooltips;
     this.activeByChar = new Map(); // charKey -> { runId, cancelled, suspendedForRecovery }
     this.charStages = new Map();   // charKey -> lastStage
     this.rejoinTimers = new Map(); // groupId -> timeout handle (debounced party rejoin)
@@ -701,6 +718,14 @@ class TemplateRunner {
     return r.data;
   }
 
+  async fetchWorld(manager, player) {
+    try {
+      const r = await this.hub.sendCommand(manager, 'player.world', { name: player });
+      if (r && r.ok && r.data) return r.data;
+    } catch { /* yoksay */ }
+    return this.livePlayer(manager, player).player?.world || null;
+  }
+
   // ------------------------------------------------------------------ Adım yürütücüleri
 
   async executeStep(step, ctx) {
@@ -739,6 +764,22 @@ class TemplateRunner {
         await this.doAction(account, manager, player, 'skill.addPoint', { tree: Number(p.tree || 5), count: Math.max(1, Number(p.count) || 1) });
         return;
 
+      case 'auto_skills': {
+        const live = this.livePlayer(manager, player).player;
+        if (!live || live.stage !== 'InGame') throw new Error('Karakter oyunda değil');
+        await this.automation.syncAutoSkills(manager, live, {
+          attack: p.attack !== false,
+          debuff: !!p.debuff,
+          buffs: !!p.buffs,
+          party: !!p.party,
+          trees: p.trees || '',
+          includeAoe: !!p.includeAoe,
+          maxAttack: Math.max(1, Math.min(12, Number(p.maxAttack) || 4)),
+          mode: p.mode === 'prepend' ? 'prepend' : 'replace',
+        });
+        return;
+      }
+
       case 'move': {
         const x = Number(p.x);
         const z = Number(p.z);
@@ -748,12 +789,15 @@ class TemplateRunner {
         if (p.zone && startLive.player?.world?.zone != null && Number(startLive.player.world.zone) !== Number(p.zone)) {
           throw new Error(`Beklenen bölge ${p.zone}, mevcut bölge ${startLive.player.world.zone}`);
         }
+        const startPos = posXZ(startLive.player?.world?.position);
+        const estDist = startPos ? Math.hypot(startPos.x - x, startPos.z - z) : 0;
+        const moveTimeout = Math.min(180000, Math.max(timeout, Math.ceil((estDist / 4.2) * 1000) + 12000));
         await this.doAction(account, manager, player, 'move.to', { x, z });
         const arrived = await this.waitUntil(() => {
-          const cur = this.livePlayer(manager, player).player?.world?.position;
+          const cur = posXZ(this.livePlayer(manager, player).player?.world?.position);
           if (!cur) return false;
           return Math.hypot(cur.x - x, cur.z - z) <= tol;
-        }, timeout, token, 300);
+        }, moveTimeout, token, 300);
         if (!arrived && !token.cancelled) throw new Error(`Hedefe ulaşılamadı (${x}, ${z})`);
         return;
       }
@@ -777,28 +821,46 @@ class TemplateRunner {
       }
 
       case 'npc_talk': {
-        if (Number.isFinite(Number(p.nearX)) && Number.isFinite(Number(p.nearZ)) && p.nearX !== '' && p.nearZ !== '') {
-          const cur = this.livePlayer(manager, player).player?.world?.position;
-          if (cur && Math.hypot(cur.x - Number(p.nearX), cur.z - Number(p.nearZ)) > 15) {
-            await this.executeStep({ type: 'move', params: { x: Number(p.nearX), z: Number(p.nearZ), tolerance: 6 }, timeoutMs: timeout }, ctx);
+        let npc = await this.resolveNearbyNpc(manager, player, p);
+        // Çevrede henüz görünmüyorsa ve opsiyonel yakın X/Z verildiyse önce oraya yürü
+        if (!npc && p.nearX !== undefined && p.nearZ !== undefined && p.nearX !== '' && p.nearZ !== ''
+          && Number.isFinite(Number(p.nearX)) && Number.isFinite(Number(p.nearZ))) {
+          const nearX = Number(p.nearX);
+          const nearZ = Number(p.nearZ);
+          const cur = posXZ(this.livePlayer(manager, player).player?.world?.position);
+          if (!cur || Math.hypot(cur.x - nearX, cur.z - nearZ) > 10) {
+            await this.executeStep({ type: 'move', params: { x: nearX, z: nearZ, tolerance: 8 }, timeoutMs: timeout }, ctx);
+          }
+          // Bölge NPC paketinin (WIZ_NPC_REGION / WIZ_REQ_NPCIN) gelmesi için 3 kez tara
+          for (let attempt = 0; attempt < 4 && !npc && !token.cancelled; attempt++) {
+            await this.cancellableSleep(attempt === 0 ? 700 : 800, token);
+            npc = await this.resolveNearbyNpc(manager, player, p);
           }
         }
-        const npc = await this.resolveNearbyNpc(manager, player, p);
         if (!npc) throw new Error(`Yakında uygun NPC bulunamadı (SSID:${p.npcSsid || '-'} / ${p.npcName || '-'})`);
+        // NPC bulunduysa tam konumuna yaklaş (5 m içine)
+        const npcPos = posXZ(npc.position || npc.pos || npc);
+        const curPos = posXZ(this.livePlayer(manager, player).player?.world?.position);
+        if (npcPos && (!curPos || Math.hypot(curPos.x - npcPos.x, curPos.z - npcPos.z) > 5)) {
+          await this.executeStep({ type: 'move', params: { x: npcPos.x, z: npcPos.z, tolerance: 4 }, timeoutMs: timeout }, ctx);
+          await this.cancellableSleep(300, token);
+        }
         await this.doAction(account, manager, player, 'npc.talk', { id: npc.id });
-        const opened = await this.waitUntil(() => {
-          const d = this.livePlayer(manager, player).player?.world?.dialog;
+        const opened = await this.waitUntil(async () => {
+          const w = await this.fetchWorld(manager, player);
+          const d = w?.dialog;
           return !!(d && d.open);
-        }, Math.min(timeout, 15000), token, 250);
+        }, Math.min(timeout, 15000), token, 400);
         if (!opened && !token.cancelled) throw new Error('NPC diyaloğu açılmadı');
         return;
       }
 
       case 'dialog_select': {
-        const d = await this.waitUntil(() => {
-          const dlg = this.livePlayer(manager, player).player?.world?.dialog;
+        const d = await this.waitUntil(async () => {
+          const w = await this.fetchWorld(manager, player);
+          const dlg = w?.dialog;
           return dlg && dlg.open ? dlg : false;
-        }, Math.min(timeout, 8000), token, 200);
+        }, Math.min(timeout, 8000), token, 350);
         if (!d) throw new Error('Açık NPC diyaloğu yok');
         const options = Array.isArray(d.options) ? d.options : [];
         let chosenIndex = -1;
@@ -972,9 +1034,11 @@ class TemplateRunner {
   }
 
   async resolveNearbyNpc(manager, player, params) {
-    const live = this.livePlayer(manager, player).player;
-    const npcs = live?.world?.npcs || [];
-    const pos = live?.world?.position || { x: 0, z: 0 };
+    const world = await this.fetchWorld(manager, player);
+    const npcs = Array.isArray(world?.npcList)
+      ? world.npcList
+      : (Array.isArray(world?.npcs) ? world.npcs : []);
+    const pos = posXZ(world?.position) || { x: 0, z: 0 };
     if (params.npcId) {
       const exact = npcs.find((n) => Number(n.id) === Number(params.npcId));
       if (exact) return exact;
@@ -987,8 +1051,11 @@ class TemplateRunner {
       candidates = candidates.filter((n) => String(n.name || '').toLowerCase().includes(q));
     }
     if (!candidates.length) return null;
-    candidates.sort((a, b) => Math.hypot((a.x ?? a.pos?.x ?? 0) - pos.x, (a.z ?? a.pos?.z ?? 0) - pos.z)
-      - Math.hypot((b.x ?? b.pos?.x ?? 0) - pos.x, (b.z ?? b.pos?.z ?? 0) - pos.z));
+    candidates.sort((a, b) => {
+      const pa = posXZ(a.position || a.pos || a) || { x: 0, z: 0 };
+      const pb = posXZ(b.position || b.pos || b) || { x: 0, z: 0 };
+      return Math.hypot(pa.x - pos.x, pa.z - pos.z) - Math.hypot(pb.x - pos.x, pb.z - pos.z);
+    });
     return candidates[0];
   }
 

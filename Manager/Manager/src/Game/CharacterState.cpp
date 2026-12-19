@@ -286,12 +286,14 @@ bool CharacterState::Apply(Packet& packet, std::string* error)
             break;
         case WIZ_SKILL_POINT_CHANGE:
         {
-            // [ağaç u8][değer u8]: sunucu ağaç puanını düzeltir / onaylar
+            // [ağaç u8][değer u8]: 1298/1299'da sunucu reddedince eski değer döner ve serbest puan 1 iade edilir
             const uint8 tree = r.get<uint8>();
             const uint8 value = r.get<uint8>();
             if (tree >= next.skillPoints.size())
                 return false;
             next.skillPoints[tree] = value;
+            if (next.isKo1298)
+                next.skillPoints[0] = uint8(std::min<int>(255, int(next.skillPoints[0]) + 1));
             break;
         }
         case WIZ_STAT_POINT_CHANGE:

@@ -87,7 +87,7 @@ function requireHost(value, label) {
   return host;
 }
 
-function createApi({ config, repo, access, hub, processes, gameData, tooltips, automation, fleet, templates, triggers, bosses, registration, progressData, clanMarksDir, bakesDir, navigationBlocks, warp }) {
+function createApi({ config, repo, access, hub, processes, gameData, tooltips, automation, fleet, templates, triggers, bosses, banWatcher, registration, progressData, clanMarksDir, bakesDir, navigationBlocks, warp }) {
   // ---------------------------------------------------------------- Yerel kimlik
 
   // Hesapsız çalışma: veritabanında hesap tutulmaz, giriş istenmez. Yetki katmanı (access) bu sabit yönetici
@@ -693,6 +693,33 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
     }
   });
 
+  route('GET', '/api/register/ocr-health', 'admin', async () => {
+    if (!registration) throw new HttpError(503, 'Kayıt servisi hazır değil');
+    try {
+      return await registration.ocrStatus();
+    } catch (err) {
+      throw new HttpError(400, err.message || 'OCR servisi durumu okunamadı');
+    }
+  });
+
+  route('POST', '/api/register/:id/auto-solve', 'admin', ({ params }) => {
+    if (!registration) throw new HttpError(503, 'Kayıt servisi hazır değil');
+    try {
+      return registration.autoSolve(params.id);
+    } catch (err) {
+      throw new HttpError(400, err.message || 'CAPTCHA otomatik çözülemedi');
+    }
+  });
+
+  route('POST', '/api/register/:id/auto-captcha', 'admin', ({ params, body }) => {
+    if (!registration) throw new HttpError(503, 'Kayıt servisi hazır değil');
+    try {
+      return registration.setAutoCaptcha(params.id, !!(body || {}).enabled);
+    } catch (err) {
+      throw new HttpError(400, err.message || 'Otomatik CAPTCHA ayarı değiştirilemedi');
+    }
+  });
+
   route('GET', '/api/register/:id', 'admin', ({ params }) => {
     if (!registration) throw new HttpError(503, 'Kayıt servisi hazır değil');
     try {
@@ -869,6 +896,18 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
     if (!gameAccount) throw new HttpError(404, 'Hesap bulunamadı');
     await repo.deleteGameAccount(gameAccount.id);
     return { ok: true };
+  });
+
+  route('POST', '/api/admin/game-accounts/:id/archive', 'admin', async ({ params, body }) => {
+    const updated = await banWatcher.archiveGameAccount(params.id, body?.reason);
+    if (!updated) throw new HttpError(404, 'Hesap bulunamadı');
+    return updated;
+  });
+
+  route('POST', '/api/admin/game-accounts/:id/unarchive', 'admin', async ({ params }) => {
+    const updated = await banWatcher.unarchiveGameAccount(params.id);
+    if (!updated) throw new HttpError(404, 'Hesap bulunamadı');
+    return updated;
   });
 
   // ---- Admin: yardımcı sunucular (Sunucular sayfası): X3 HWID onayı ve Captcha OCR
@@ -1291,6 +1330,18 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
     if (!character) throw new HttpError(404, 'Karakter bulunamadı');
     await unloadCharacter(character);
     return access.characterView(character);
+  });
+
+  route('POST', '/api/admin/characters/:id/archive', 'admin', async ({ params, body }) => {
+    const updated = await banWatcher.archiveCharacter(params.id, body?.reason);
+    if (!updated) throw new HttpError(404, 'Karakter bulunamadı');
+    return access.characterView(updated);
+  });
+
+  route('POST', '/api/admin/characters/:id/unarchive', 'admin', async ({ params }) => {
+    const updated = await banWatcher.unarchiveCharacter(params.id);
+    if (!updated) throw new HttpError(404, 'Karakter bulunamadı');
+    return access.characterView(updated);
   });
 
   route('DELETE', '/api/admin/characters/:id', 'admin', async ({ params }) => {

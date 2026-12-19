@@ -90,41 +90,76 @@ std::string Lower(std::string s)
 }
 } // namespace
 
-std::optional<ServiceTarget> ResolveServiceNpc(const ServiceNpc& npc, uint16 zone, const Position& here, std::string& error)
+int ClassifyServiceNpcType(const NpcActor& npc)
 {
-    const auto& positions = GameData::Get().npcPositions;
+    if (npc.IsMonster() || npc.objectType != 0 || npc.name.empty())
+        return 0;
+    const std::string low = Lower(npc.name);
+    // 1298 NPC_WAREHOUSE = 31, NPC_TINKER (tamirci/sundries) = 22
+    if (npc.type == 31 || low.find("inn hostess") != std::string::npos || low.find("innkeeper") != std::string::npos)
+        return 3; // Banka
+    const uint32 sg = npc.sellingGroup >= 1000 ? (npc.sellingGroup / 1000) : npc.sellingGroup;
+    if (sg == 253 || (npc.sellingGroup > 0 && (low.find("potion") != std::string::npos || low.find("portion") != std::string::npos || low.find("poton") != std::string::npos)))
+        return 4; // Potçu (1298 sell_group 253)
+    if (sg == 255 || npc.type == 22 || (npc.sellingGroup > 0 && low.find("sundries") != std::string::npos))
+        return 1; // Misc / RPR / Sundries (1298 sell_group 255)
+    return 0;
+}
+
+std::optional<ServiceTarget> ResolveServiceNpc(const ServiceNpc& npc, uint16 zone, const Position& here, bool isKo1298,
+    const std::unordered_map<uint32, NpcActor>& liveNpcs, std::string& error)
+{
     auto fromRow = [](const NpcPositionRow& row) {
         return ServiceTarget{uint16(row.zone), {row.x, row.y, row.z}, row.name, uint16(row.ssid)};
     };
     if (npc.mode == "fixed")
     {
-        const NpcPositionRow* row = GameData::Get().FindNpcPosition(npc.positionId);
+        const auto row = GameData::FindNpcPositionById(npc.positionId, isKo1298);
         if (!row)
         {
-            error = "Seçilen NPC kaydı Data.db'de yok";
+            error = isKo1298 ? "Seçilen NPC kaydı 1298 tablosunda yok" : "Seçilen NPC kaydı Data.db'de yok";
             return std::nullopt;
         }
         return fromRow(*row);
     }
     if (npc.mode == "nearest")
     {
-        const NpcPositionRow* best = nullptr;
+        std::optional<ServiceTarget> best;
         float nearest = 1e30f;
+        const auto positions = GameData::NpcPositions(isKo1298);
         for (const auto& row : positions)
             if (row.zone == zone && row.type == npc.type)
                 if (const float d = Flat({row.x, row.y, row.z}, here); d < nearest)
                 {
                     nearest = d;
-                    best = &row;
+                    best = fromRow(row);
                 }
+        // Çevrede canlı olarak görünen uygun hizmet NPC'si varsa (özellikle henüz öğrenilmemiş 1298 haritalarında) doğrudan değerlendir
+        for (const auto& [id, actor] : liveNpcs)
+        {
+            const int t = ClassifyServiceNpcType(actor);
+            if (t == 0)
+                continue;
+            const bool match = (t == npc.type) || (npc.type == 2 && t == 1);
+            if (!match)
+                continue;
+            if (const float d = Flat(actor.pos, here); d < nearest)
+            {
+                nearest = d;
+                best = ServiceTarget{zone, actor.pos, actor.name, actor.ssid};
+            }
+        }
         if (!best)
         {
-            const auto& types = GameData::Get().npcTypes;
+            const auto& types = GameData::Get(isKo1298).npcTypes;
             const auto it = types.find(npc.type);
-            error = std::format("Bu haritada '{}' türünde NPC kaydı yok (NpcPosition)", it != types.end() ? it->second : std::to_string(npc.type));
+            const std::string tName = it != types.end() ? it->second : std::to_string(npc.type);
+            error = isKo1298
+                ? std::format("Bu haritada kayıtlı 1298 '{}' NPC'si yok (kasabada yanından geçince otomatik öğrenilir veya Çevre -> NPC'den seçin)", tName)
+                : std::format("Bu haritada '{}' türünde NPC kaydı yok (NpcPosition)", tName);
             return std::nullopt;
         }
-        return fromRow(*best);
+        return best;
     }
     return ServiceTarget{npc.zone, npc.pos, npc.name, npc.ssid};
 }

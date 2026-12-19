@@ -191,7 +191,9 @@ void PlayerCharacter::RecvWorldLogin(Packet& packet)
             KickOnlineSession1298(reply.kickIp, reply.kickPort);
             return;
         }
-        FailLogin(AuthError1298(reply.status));
+        // 2: hesap yok, 3: şifre yanlış, 4: banlı, 10: e-posta doğrulanmamış -> kalıcı hata (relog durur)
+        const bool isFinal = (reply.status == 2 || reply.status == 3 || reply.status == 4 || reply.status == 10);
+        FailLogin(AuthError1298(reply.status), isFinal);
         return;
     }
 
@@ -210,6 +212,9 @@ void PlayerCharacter::RecvWorldLogin(Packet& packet)
         SetLoginStep(LoginStep::ServerList);
         SendLogin(MakeServerListRequestPacket());
         ArmLoginTimer(std::chrono::seconds(10));
+        break;
+    case 4:
+        FailLogin("Hesap engelli (banlı)", true);
         break;
     case 5:
         FailLogin("Hesap başka bir yerde açık (önceki oturumu sonlandırma henüz desteklenmiyor)");

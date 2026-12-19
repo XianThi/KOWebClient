@@ -194,6 +194,11 @@ AssistantProfile AssistantProfile::FromJson(const nlohmann::json& j)
     const auto sp = j.value("speedBooster", nlohmann::json::object());
     p.speed.enabled = sp.value("enabled", false);
     p.speed.percent = std::clamp(sp.value("percent", 25), 0, 100);
+    const auto ae = j.value("autoEquip", nlohmann::json::object());
+    p.autoEquip.enabled = ae.value("enabled", false);
+    p.autoEquip.armor = ae.value("armor", true);
+    p.autoEquip.weapons = ae.value("weapons", true);
+    p.autoEquip.sameWeaponType = ae.value("sameWeaponType", true);
     p.useGenie = j.value("useGenie", false);
     return p;
 }
@@ -238,7 +243,10 @@ nlohmann::json AssistantProfile::ToJson() const
                       {"buffs", party.buffs}, {"buffRefreshSeconds", party.buffRefreshSeconds},
                       {"follow", party.follow}, {"followDistance", party.followDistance}, {"followSpread", party.followSpread},
                       {"assist", party.assist}, {"cure", party.cure}, {"partyCure", party.partyCure}, {"healMembers", std::move(healRows)}}},
-        {"speedBooster", {{"enabled", speed.enabled}, {"percent", speed.percent}}}, {"useGenie", useGenie}};
+        {"speedBooster", {{"enabled", speed.enabled}, {"percent", speed.percent}}},
+        {"autoEquip", {{"enabled", autoEquip.enabled}, {"armor", autoEquip.armor},
+                       {"weapons", autoEquip.weapons}, {"sameWeaponType", autoEquip.sameWeaponType}}},
+        {"useGenie", useGenie}};
 }
 
 void Assistant::Configure(AssistantProfile profile)
@@ -1165,7 +1173,7 @@ AssistantIntent Assistant::DecideActive(const AssistantContext& c)
     for (const auto& m : c.party)
         if (m.leader && m.id != c.world.selfId)
             leader = &m;
-    if (support && m_profile.party.follow && leader && leader->visible)
+    if (support && !c.manualMoving && m_profile.party.follow && leader && leader->visible)
     {
         const float d = Distance(leader->pos, c.world.pos);
         const bool fighting = c.world.target.id >= 0 && c.world.target.hpKnown && c.world.target.hp > 0;

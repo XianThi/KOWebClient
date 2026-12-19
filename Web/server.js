@@ -28,8 +28,10 @@ const { FleetService } = require('./lib/fleet');
 const { TemplateRunner } = require('./lib/template-runner');
 const { TriggerWatcher } = require('./lib/triggers');
 const { BossTracker } = require('./lib/bosses');
+const { BanWatcher } = require('./lib/ban-watcher');
 const { RegistrationService } = require('./lib/registration');
 const { WarpManager } = require('./lib/warp');
+const { ensureDefaultConfig, ensureRuntimeEnvironment } = require('./lib/bootstrap');
 
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
@@ -48,6 +50,9 @@ const MIME = {
 // ------------------------------------------------------------------ Ayarlar
 
 function loadConfig() {
+  if (ensureDefaultConfig(CONFIG_PATH)) {
+    console.log(`[init] Varsayılan config.json oluşturuldu: ${CONFIG_PATH}`);
+  }
   const defaults = {
     host: '0.0.0.0',
     port: 8080,
@@ -240,6 +245,10 @@ server.on('upgrade', (req, socket, head) => {
 // ------------------------------------------------------------------ Başlat
 
 async function main() {
+  const boot = ensureRuntimeEnvironment({ rootDir: ROOT, configPath: CONFIG_PATH, config });
+  if (boot.created.length) {
+    console.log(`[init] Eksik ortam dosyaları/klasörleri oluşturuldu (${boot.created.length}): ${boot.created.join(', ')}`);
+  }
   const dbFile = path.resolve(ROOT, config.database.filename || 'data/ko_manager.sqlite');
   try {
     repo = Repository.open(dbFile);
@@ -267,15 +276,17 @@ async function main() {
   // Geçilmez alanlar: Data.db'nin yanındaki NavigationBlocks/; Manager bağlanınca gönderilir
   const navigationBlocks = new NavigationBlocks({ dir: path.join(path.dirname(gameData.file), 'NavigationBlocks'), hub });
   hub.connectHooks.push((name) => navigationBlocks.push(name));
+  hub.connectHooks.push((name) => access.restoreManagerPlayers(name));
   processes = new ProcessSupervisor({ rootDir: ROOT, config, repo, hub, gameData, bakesDir });
   hub.isManagerPiped = (name) => processes.isPiped(name);
-  const automation = new Automation({ repo, hub });
+  const automation = new Automation({ repo, hub, tooltips });
   const fleet = new FleetService({ repo, hub, access, automation });
-  templates = new TemplateRunner({ repo, hub, access, automation, fleet });
+  templates = new TemplateRunner({ repo, hub, access, automation, fleet, tooltips });
   triggers = new TriggerWatcher({ repo, hub, templates, fleet });
   const bosses = new BossTracker({ repo, hub });
+  const banWatcher = new BanWatcher({ repo, hub });
   registration = new RegistrationService({ repo, hub, access, warp });
-  api = createApi({ config, repo, access, hub, processes, gameData, tooltips, automation, fleet, templates, triggers, bosses, registration, progressData, clanMarksDir, bakesDir, navigationBlocks, warp });
+  api = createApi({ config, repo, access, hub, processes, gameData, tooltips, automation, fleet, templates, triggers, bosses, banWatcher, registration, progressData, clanMarksDir, bakesDir, navigationBlocks, warp });
 
   await processes.init();
   warp.syncEnabled().catch((err) => console.warn('[warp] Başlangıç senkronizasyonu hatası:', err.message));

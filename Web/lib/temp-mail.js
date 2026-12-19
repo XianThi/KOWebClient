@@ -11,15 +11,22 @@ const CHECK_URL = 'https://temp.tf/api/check';
 function extractVerifyLink(messages) {
   if (!Array.isArray(messages)) return null;
   for (const msg of messages) {
-    const blob = [msg?.html, msg?.text, msg?.body, msg?.content, JSON.stringify(msg || {})]
+    const blob = [msg?.text, msg?.html, msg?.body, msg?.body_text, msg?.body_html, msg?.content, JSON.stringify(msg || {})]
       .filter(Boolean)
       .join('\n')
-      .replace(/&amp;/gi, '&');
+      .replace(/&amp;/gi, '&')
+      .replace(/\\\//g, '/');
+    // 1. "Düğme açılmazsa" / "kopyala" metninden sonraki tam doğrulama linki
+    const afterCopy = blob.match(/(?:kopyala|açılmazsa)[^h]{0,120}(https?:\/\/(?:www\.)?mykoretro\.com\/verify_email\.php\?t=[a-zA-Z0-9_-]+)/i);
+    if (afterCopy?.[1]) return afterCopy[1];
+    // 2. Doğrudan verify_email.php?t=... linki
+    const direct = blob.match(/https?:\/\/(?:www\.)?mykoretro\.com\/verify_email\.php\?t=[a-zA-Z0-9_-]+/i);
+    if (direct?.[0]) return direct[0];
+    // 3. Yedek: genel mykoretro doğrulama linki
     const urls = blob.match(/https?:\/\/(?:www\.)?mykoretro\.com\/[^\s"'<>)]+/gi) || [];
     for (const u of urls) {
-      if (/verify|confirm|activat|token|email|register|code/i.test(u)) return u;
+      if (/verify_email|verify|confirm|activat|token/i.test(u)) return u;
     }
-    if (urls.length > 0) return urls[0];
   }
   return null;
 }

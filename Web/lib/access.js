@@ -105,6 +105,9 @@ class Access {
       manager: character.manager,
       stage: live?.stage || null,
       note: character.note,
+      archived: !!character.archived,
+      archivedAt: character.archivedAt || null,
+      archivedReason: character.archivedReason || '',
       createdAt: character.createdAt,
     };
   }
@@ -354,14 +357,34 @@ class Access {
     }
   }
 
-  // Manager yeniden başlatıldığında artık yüklü olmayan karakterlerin "yüklü" işareti kaldırılır.
+  // Manager yeniden başlatıldığında veya sürüm yükseltildiğinde karakter bağlılığı (manager) korunur;
+  // yalnızca oturumda olmayan karakterlerin geçici activeProxyId bilgisi temizlenir.
   pruneMissingPlayers(managerName, status) {
     if (!Array.isArray(status?.players)) return;
     const present = new Set(status.players.map((p) => p.name));
     for (const character of this.repo.characters()) {
-      if (character.manager !== managerName || present.has(character.name)) continue;
-      this.repo.updateCharacter(character.id, { manager: null, activeProxyId: null })
+      if (character.manager !== managerName || present.has(character.name) || !character.activeProxyId) continue;
+      this.repo.updateCharacter(character.id, { activeProxyId: null })
         .catch((err) => console.error('[db] Karakter güncellenemedi:', err.message));
+    }
+  }
+
+  // Manager bağlandığında (restart / sürüm yükseltme sonrası) ona bağlı karakterleri otomatik geri yükler.
+  async restoreManagerPlayers(managerName) {
+    const manager = this.hub.managers.get(managerName);
+    if (!manager || !manager.online) return;
+    const present = new Set((manager.status?.players || []).map((p) => p.name));
+    const assigned = this.repo.characters().filter((c) => !c.archived && c.manager === managerName && c.name && !present.has(c.name));
+    if (!assigned.length) return;
+    let restored = 0;
+    for (const character of assigned) {
+      try {
+        const res = await this.hub.sendCommand(managerName, 'player.add', { name: character.name });
+        if (res?.ok) restored++;
+      } catch { /* yoksay */ }
+    }
+    if (restored > 0) {
+      console.log(`[restore] ${managerName}: ${restored}/${assigned.length} bağlı karakter otomatik geri yüklendi`);
     }
   }
 }

@@ -35,7 +35,7 @@ struct CharacterCreationState
     nlohmann::json result = nlohmann::json::object(); // son işlemin sonucu {operation, status, success, message}
 
     // Web'e gönderilen özet: ulusun ırk/sınıf seçenekleri, stat sırası, sınırlar, son sonuç
-    nlohmann::json ToJson() const;
+    nlohmann::json ToJson(bool isKo1298 = false) const;
 };
 
 const nlohmann::json& CharacterCreationMetadata();

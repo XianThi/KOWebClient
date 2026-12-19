@@ -203,16 +203,24 @@ void PlayerCharacter::BeginItemOp(int64_t now)
     }
     case Kind::ShopBuy:
     {
-        const auto shopSlot = GameData::Get().FindShopSlot(m_npc.groupId, op.itemId);
+        const auto shopSlot = GameData::Get(m_world.isKo1298).FindShopSlot(m_npc.groupId, op.itemId);
         const uint8 page = shopSlot ? shopSlot->page : 0;
         const uint8 slot = shopSlot ? shopSlot->slot : 0;
+        if (m_world.isKo1298 && m_npc.npcId && m_world.target.id != int32(m_npc.npcId))
+            SendGame(MakeTargetSelectPacket(int32(m_npc.npcId), true, true));
         SendGame(MakeShopBuyPacket(m_npc.groupId, m_npc.npcId, op.itemId, uint8(op.toIndex), uint16(op.count), page, slot, m_world.isKo1298));
         break;
     }
     case Kind::ShopSell:
+        // 1298 WIZ_ITEM_TRADE satış paketi npcId taşımaz; sunucu m_sTargetID üzerinden NPC'yi doğrular
+        if (m_world.isKo1298 && m_npc.npcId && m_world.target.id != int32(m_npc.npcId))
+            SendGame(MakeTargetSelectPacket(int32(m_npc.npcId), true, true));
         SendGame(MakeShopSellPacket(m_npc.groupId, m_npc.npcId, op.itemId, uint8(op.fromIndex), uint16(op.count), m_world.isKo1298));
         break;
     case Kind::Repair:
+        // 1298 WIZ_ITEM_REPAIR paketi npcId taşımaz; sunucu m_sTargetID üzerinden tamirci NPC'yi doğrular
+        if (m_world.isKo1298 && m_npc.npcId && m_world.target.id != int32(m_npc.npcId))
+            SendGame(MakeTargetSelectPacket(int32(m_npc.npcId), true, true));
         SendGame(MakeRepairPacket(op.from == "equipment" ? 1 : 2, uint8(op.fromIndex), m_npc.npcId, op.itemId, m_world.isKo1298));
         break;
     case Kind::None:
@@ -252,7 +260,312 @@ void PlayerCharacter::TickItems(int64_t now)
         m_itemOp = m_itemQueue.front();
         m_itemQueue.pop_front();
         BeginItemOp(now);
+        return;
     }
+    TickAutoEquip(now);
+}
+
+namespace
+{
+// 1299 istemci (game_data.gd) ana sınıf ailesi: 0 Warrior, 1 Rogue, 2 Mage, 3 Priest
+int RepresentClass(int classId)
+{
+    switch (classId % 100)
+    {
+    case 1: case 5: case 6: return 0;
+    case 2: case 7: case 8: return 1;
+    case 3: case 9: case 10: return 2;
+    case 4: case 11: case 12: return 3;
+    default: return -1;
+    }
+}
+
+bool ClassSatisfiesNeed(int classId, int needClass, int itemKind)
+{
+    if (needClass == 0)
+        return true;
+    if (needClass >= 1 && needClass <= 4)
+        return RepresentClass(classId) == needClass - 1;
+    if (needClass >= 5 && needClass <= 12)
+        return (classId % 100) == needClass;
+    return classId == needClass || classId == itemKind;
+}
+
+bool WeaponFitsClass(int rep, int kind)
+{
+    const int cat = kind / 10;
+    switch (rep)
+    {
+    case 0: return cat == 2 || cat == 3 || cat == 4 || cat == 5 || cat == 6; // Warrior: Sword, Axe, Club, Spear, Shield
+    case 1: return cat == 1 || cat == 7;                                     // Rogue: Dagger, Bow
+    case 2: return cat == 11;                                                // Mage: Staff
+    case 3: return cat == 4 || cat == 6;                                     // Priest: Club/Mace, Shield
+    default: return false;
+    }
+}
+
+const ItemExtRow* FindExtForItem(const GameData& gd, const ItemBasicRow& basic, uint32 itemId)
+{
+    if (const auto* exact = gd.FindItemExtExact(itemId))
+        return exact;
+    const uint32 extId = (itemId / 1000000000u) * 1000u + (itemId % 1000u);
+    return gd.FindItemExt(basic.extIndex, extId);
+}
+
+bool IsWeaponAttach(int attach)
+{
+    return attach >= 0 && attach <= 4;
+}
+
+bool IsTwoHandAttach(int attach)
+{
+    return attach == 3 || attach == 4;
+}
+
+int ScoreEquipItem(const GameData& gd, uint32 itemId, int rep)
+{
+    if (!itemId)
+        return -1;
+    const ItemBasicRow* basic = gd.FindItemBasic(itemId);
+    if (!basic)
+        return -1;
+    const ItemExtRow* ext = FindExtForItem(gd, *basic, itemId);
+    const int totalDmg = basic->damage + (ext ? ext->damage : 0);
+    const int elemDmg = ext ? ext->elementalDamage : 0;
+    const int totalDef = basic->defense + (ext ? ext->defense : 0);
+    const int bonusHp = ext ? ext->bonusHp : 0;
+    const int bonusMp = ext ? ext->bonusMp : 0;
+    const int resists = ext ? ext->resistTotal : 0;
+    int statBonus = 0;
+    if (ext)
+    {
+        const auto& b = ext->bonusStats; // 0:STR, 1:STA(HP), 2:DEX, 3:INT, 4:CHA(MP)
+        switch (rep)
+        {
+        case 0: statBonus = b[0] * 4 + b[1] * 3 + b[2]; break;
+        case 1: statBonus = b[2] * 4 + b[1] * 3 + b[0]; break;
+        case 2: statBonus = b[3] * 3 + b[4] * 3 + b[1] * 3; break;
+        case 3: statBonus = b[3] * 3 + b[0] * 3 + b[1] * 3; break;
+        default: statBonus = b[0] + b[1] + b[2] + b[3] + b[4]; break;
+        }
+    }
+    const bool isShield = (basic->kind / 10) == 6;
+    if (IsWeaponAttach(basic->attach) && !isShield)
+        return totalDmg * 12 + elemDmg * 6 + statBonus * 2 + totalDef * 2 + bonusHp / 10;
+    return totalDef * 10 + statBonus * 3 + bonusHp / 5 + bonusMp / 10 + resists / 2;
+}
+} // namespace
+
+void PlayerCharacter::TickAutoEquip(int64_t now)
+{
+    const auto& cfg = m_assistant.Profile().autoEquip;
+    if (!cfg.enabled || !m_assistant.Running() || !m_state.loaded || m_world.dead)
+        return;
+    if (m_itemOp.kind != ItemOp::Kind::None || !m_itemQueue.empty() || m_trip.active || m_captcha.active)
+        return;
+    if (m_world.zone == 37 || m_world.zone == 38 || m_world.zone == 39 || m_world.zone == 76)
+        return;
+    if (now < m_autoEquipNextAt)
+        return;
+    m_autoEquipNextAt = now + 2000;
+
+    const int rep = RepresentClass(m_state.classId);
+    if (rep < 0)
+        return;
+    const GameData& gd = GameData::Get(m_world.isKo1298);
+
+    // 1299 ingame.gd sabit slot eşleştirmesi:
+    // 0:SağKüpe, 1:Kafa, 2:SolKüpe, 3:Kolye, 4:Göğüs, 5:Pelerin, 6:SağEl, 7:Kemer, 8:SolEl, 9:SağYüzük, 10:Pantolon, 11:SolYüzük, 12:Eldiven, 13:Bot
+    auto fixedSlotForAttach = [](int attach) -> int {
+        switch (attach)
+        {
+        case 5:  return 4;  // ATTACH_UPPER -> SLOT_BREAST
+        case 6:  return 10; // ATTACH_LOWER -> SLOT_LEG
+        case 7:  return 1;  // ATTACH_HEAD -> SLOT_HEAD
+        case 8:  return 12; // ATTACH_ARM -> SLOT_GLOVE
+        case 9:  return 13; // ATTACH_FOOT -> SLOT_FOOT
+        case 11: return 3;  // ATTACH_NECK -> SLOT_NECK
+        case 13: return 5;  // ATTACH_CLOAK -> SLOT_SHOULDER
+        case 14: return 7;  // ATTACH_BELT -> SLOT_WAIST
+        default: return -1;
+        }
+    };
+
+    auto equipAttach = [&](size_t eqSlot) -> int {
+        const uint32 id = m_state.equipment[eqSlot].id;
+        if (!id)
+            return -1;
+        const auto* b = gd.FindItemBasic(id);
+        return b ? b->attach : -1;
+    };
+
+    int bestInvSlot = -1;
+    int bestEqSlot = -1;
+    int bestGain = 0;
+    uint32 bestItemId = 0;
+
+    for (size_t inv = 0; inv < CharacterState::InventorySlots; ++inv)
+    {
+        const ItemSlot& slot = m_state.inventory[inv];
+        if (!slot.id)
+            continue;
+        if (const auto fit = m_autoEquipFailUntil.find(slot.id); fit != m_autoEquipFailUntil.end() && now < fit->second)
+            continue;
+        const ItemBasicRow* basic = gd.FindItemBasic(slot.id);
+        if (!basic || basic->countable != 0 || basic->consumable != 0)
+            continue;
+        if (basic->attach < 0 || basic->attach > 14)
+            continue;
+        if (basic->maxDurability > 0 && slot.durability == 0)
+            continue; // kırık eşyayı giyme
+
+        const bool isWeapon = IsWeaponAttach(basic->attach);
+        if (isWeapon && !cfg.weapons)
+            continue;
+        if (!isWeapon && !cfg.armor)
+            continue;
+
+        // Irk, sınıf, job kontrolü (1299 game_data.gd ile birebir)
+        if (basic->needRace != 0 && basic->needRace != int(m_state.race))
+            continue;
+        if (!ClassSatisfiesNeed(m_state.classId, basic->needClass, basic->kind))
+            continue;
+        if (isWeapon && !WeaponFitsClass(rep, basic->kind))
+            continue;
+
+        const ItemExtRow* ext = FindExtForItem(gd, *basic, slot.id);
+        const int reqLevel = basic->needLevel > 0 ? basic->needLevel + (ext ? ext->needLevel : 0) : 0;
+        if (reqLevel > 0 && int(m_state.level) < reqLevel)
+            continue;
+        if (basic->needRank + (ext ? ext->needRank : 0) > 0)
+            continue;
+        if (basic->needTitle + (ext ? ext->needTitle : 0) > 0)
+            continue;
+
+        // Temel stat kontrolü (yalnızca base stat: m_state.stats[0..4]; eşya ext bonusları dahil edilmez!)
+        bool statOk = true;
+        for (int i = 0; i < 5; ++i)
+        {
+            const int req = basic->needStats[i] != 0 ? (basic->needStats[i] + (ext ? ext->needStats[i] : 0)) : 0;
+            if (req > 0 && int(m_state.stats[i]) < req)
+            {
+                statOk = false;
+                break;
+            }
+        }
+        if (!statOk)
+            continue;
+
+        const int candScore = ScoreEquipItem(gd, slot.id, rep);
+        if (candScore <= 0)
+            continue;
+
+        // Hedef ekipman yuvasını belirle
+        int targetSlot = -1;
+        if (basic->attach == 10) // Küpe: 0 veya 2
+        {
+            if (!m_state.equipment[0].id) targetSlot = 0;
+            else if (!m_state.equipment[2].id) targetSlot = 2;
+            else targetSlot = ScoreEquipItem(gd, m_state.equipment[0].id, rep) <= ScoreEquipItem(gd, m_state.equipment[2].id, rep) ? 0 : 2;
+        }
+        else if (basic->attach == 12) // Yüzük: 9 veya 11
+        {
+            if (!m_state.equipment[9].id) targetSlot = 9;
+            else if (!m_state.equipment[11].id) targetSlot = 11;
+            else targetSlot = ScoreEquipItem(gd, m_state.equipment[9].id, rep) <= ScoreEquipItem(gd, m_state.equipment[11].id, rep) ? 9 : 11;
+        }
+        else if (isWeapon)
+        {
+            const int rAttach = equipAttach(6);
+            const int lAttach = equipAttach(8);
+            const bool rFull = m_state.equipment[6].id != 0;
+            const bool lFull = m_state.equipment[8].id != 0;
+            if (basic->attach == 3) // 2H sağ el (Staff, 2H Sword/Axe/Spear/Club)
+            {
+                if (lFull)
+                    continue; // sol el doluyken tek paketle 2H giyilemez
+                targetSlot = 6;
+            }
+            else if (basic->attach == 4) // 2H sol el (Bow)
+            {
+                if (rFull)
+                    continue; // sağ el doluyken tek paketle 2H sol giyilemez
+                targetSlot = 8;
+            }
+            else if (basic->attach == 1) // Tek el sağ
+            {
+                if (lAttach == 4)
+                    continue; // sol elde 2H (Bow) var
+                targetSlot = 6;
+            }
+            else if (basic->attach == 2) // Tek el sol (Kalkan vb.)
+            {
+                if (rAttach == 3)
+                    continue; // sağ elde 2H var
+                targetSlot = 8;
+            }
+            else if (basic->attach == 0) // Dual (Dagger / tek el kılıç)
+            {
+                if (lAttach == 4)
+                    continue; // Okçu yayı varken dual silah takma
+                if (rAttach == 3)
+                {
+                    if (cfg.sameWeaponType)
+                        continue;
+                    targetSlot = 6;
+                }
+                else if (!rFull)
+                    targetSlot = 6;
+                else if (!lFull)
+                    targetSlot = 8;
+                else
+                    targetSlot = ScoreEquipItem(gd, m_state.equipment[6].id, rep) <= ScoreEquipItem(gd, m_state.equipment[8].id, rep) ? 6 : 8;
+            }
+
+            if (targetSlot >= 0 && m_state.equipment[targetSlot].id && cfg.sameWeaponType)
+            {
+                const auto* curBasic = gd.FindItemBasic(m_state.equipment[targetSlot].id);
+                if (!curBasic || (curBasic->kind / 10) != (basic->kind / 10) || IsTwoHandAttach(curBasic->attach) != IsTwoHandAttach(basic->attach))
+                    continue;
+            }
+        }
+        else
+        {
+            targetSlot = fixedSlotForAttach(basic->attach);
+        }
+
+        if (targetSlot < 0 || size_t(targetSlot) >= CharacterState::EquipmentSlots)
+            continue;
+
+        const uint32 curId = m_state.equipment[targetSlot].id;
+        if (curId == slot.id)
+            continue;
+        const int curScore = ScoreEquipItem(gd, curId, rep);
+        const int gain = candScore - curScore;
+        if (gain > bestGain)
+        {
+            bestGain = gain;
+            bestInvSlot = int(inv);
+            bestEqSlot = targetSlot;
+            bestItemId = slot.id;
+        }
+    }
+
+    if (bestInvSlot < 0 || bestEqSlot < 0)
+        return;
+
+    ItemOp op;
+    op.kind = ItemOp::Kind::Move;
+    op.direction = 1; // inventory -> equipment
+    op.from = "inventory";
+    op.to = "equipment";
+    op.fromIndex = size_t(bestInvSlot);
+    op.toIndex = size_t(bestEqSlot);
+    op.itemId = bestItemId;
+    op.autoEquip = true;
+    op.label = std::format("oto-giy {} (env {} -> ekp {})", LookupItem(bestItemId, m_world.isKo1298).name, bestInvSlot, bestEqSlot);
+    m_itemOp = op;
+    BeginItemOp(now);
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -291,7 +604,16 @@ void PlayerCharacter::RecvManualService(Packet& packet)
                 ok = r.get<uint8>() != 0;
             }
             if (ok)
+            {
                 std::swap(At(m_state, m_itemOp.from, m_itemOp.fromIndex), At(m_state, m_itemOp.to, m_itemOp.toIndex));
+                if (m_itemOp.autoEquip)
+                    LOG_INFO("[{}] Otomatik eşya giyildi: {}", GetName(), m_itemOp.label);
+            }
+            else if (m_itemOp.autoEquip)
+            {
+                m_autoEquipFailUntil[m_itemOp.itemId] = SteadyMs() + 60000;
+                LOG_WARN("[{}] Otomatik eşya giyilemedi (60 sn beklenecek): {}", GetName(), m_itemOp.label);
+            }
             done(ok, m_itemOp.label);
             return;
         }
@@ -396,7 +718,8 @@ void PlayerCharacter::RecvManualService(Packet& packet)
                 m_npc.groupId = r.get<uint32>();
                 m_npc.waiting = false;
                 m_npc.open = true;
-                m_npc.lastResult = GameData::Get().shops.contains(m_npc.groupId) ? "dükkan açık" : "dükkan açık (ürün listesi Data.db'de yok)";
+                const bool hasItems = !GameData::Get(m_world.isKo1298).ShopItems(m_npc.groupId, m_world.isKo1298).empty();
+                m_npc.lastResult = hasItems ? "dükkan açık" : "dükkan açık (ürün listesi tabloda yok)";
                 ++m_world.revision;
             }
             return;
@@ -439,6 +762,12 @@ void PlayerCharacter::RecvManualService(Packet& packet)
                 ItemSlot& item = At(m_state, m_itemOp.from, m_itemOp.fromIndex);
                 item.durability = int16(LookupItem(item.id, m_world.isKo1298).maxDurability);
             }
+            else
+            {
+                LOG_WARN("[{}] Tamir reddedildi: {} (npc={}, hedef={}, yuva={}[{}], item={}, noah={}, ham={})",
+                    GetName(), m_itemOp.label, m_npc.npcId, m_world.target.id, m_itemOp.from, m_itemOp.fromIndex,
+                    m_itemOp.itemId, m_state.coins, packet.ToHex());
+            }
             done(ok, m_itemOp.label);
             return;
         }
@@ -460,12 +789,24 @@ nlohmann::json PlayerCharacter::ItemsJson() const
     {
         npc["groupId"] = m_npc.groupId;
         auto items = nlohmann::json::array();
-        if (auto it = GameData::Get().shops.find(m_npc.groupId); it != GameData::Get().shops.end())
+        const auto& gd = GameData::Get(m_world.isKo1298);
+        if (m_world.isKo1298)
+        {
+            const auto shopItems = gd.ShopItems(m_npc.groupId, true);
+            for (size_t i = 0; i < shopItems.size(); ++i)
+            {
+                const uint32 id = shopItems[i];
+                const ItemMeta meta = LookupItem(id, true);
+                items.push_back({{"id", id}, {"page", i / 24}, {"slot", i % 24}, {"name", meta.name}, {"price", meta.buyPrice},
+                    {"stackable", meta.stackable}});
+            }
+        }
+        else if (auto it = gd.shops.find(m_npc.groupId); it != gd.shops.end())
             for (size_t page = 0; page < it->second.size(); ++page)
                 for (size_t slot = 0; slot < 24; ++slot)
                     if (const uint32 id = it->second[page][slot])
                     {
-                        const ItemMeta meta = LookupItem(id, m_world.isKo1298);
+                        const ItemMeta meta = LookupItem(id, false);
                         items.push_back({{"id", id}, {"page", page}, {"slot", slot}, {"name", meta.name}, {"price", meta.buyPrice},
                             {"stackable", meta.stackable}});
                     }
@@ -552,6 +893,8 @@ nlohmann::json PlayerCharacter::ActionBankOpen(const nlohmann::json& args)
         }
         // İstemci: Inn Hostess'e tıklama (NPC olayı) -> sunucu Inn menüsü (WIZ_WAREHOUSE 16) -> Depo -> [1][npc]
         const int64_t now = SteadyMs();
+        if (m_world.isKo1298)
+            SendGame(MakeTargetSelectPacket(int32(npcId), true, true));
         SendGame(MakeNpcOpenPacket(npcId, m_world.isKo1298));
         m_npc.waiting = true;
         m_npc.waitUntil = now + kItemTimeoutMs;
@@ -747,6 +1090,8 @@ nlohmann::json PlayerCharacter::ActionShopOpen(const nlohmann::json& args)
             m_npc.lastResult = error;
             return;
         }
+        if (m_world.isKo1298)
+            SendGame(MakeTargetSelectPacket(int32(npcId), true, true));
         SendGame(MakeNpcOpenPacket(npcId, m_world.isKo1298));
         m_npc.waiting = true;
         m_npc.waitUntil = SteadyMs() + kItemTimeoutMs;
@@ -765,7 +1110,7 @@ nlohmann::json PlayerCharacter::ActionShopBuy(const nlohmann::json& args)
     ItemOp op;
     op.kind = Kind::ShopBuy;
     op.itemId = args.value("itemId", 0u);
-    if (!GameData::Get().FindShopSlot(m_npc.groupId, op.itemId))
+    if (!GameData::Get(m_world.isKo1298).FindShopSlot(m_npc.groupId, op.itemId))
         throw std::runtime_error("Bu ürün dükkanda yok");
     const ItemMeta meta = LookupItem(op.itemId, m_world.isKo1298);
     const int64_t count = meta.stackable ? args.value("count", int64_t(1)) : 1;

@@ -3,15 +3,25 @@
 // Modüler Yarı-Otomatik Hesap Kayıt, temp.tf E-posta Doğrulama ve Oyun İçi Irk/Job Oluşturma Servisi
 // - HTTP/Proxy katmanı: ./proxy-fetch (Direct / HTTP CONNECT / WARP / SOCKS5 / SOCKS4a)
 // - Geçici e-posta katmanı: ./temp-mail (TempTfClient)
-// - CAPTCHA görseli kullanıcıya panelde gösterilir ve kod kullanıcı tarafından elle girilir.
+// - CAPTCHA görseli panelde gösterilir; istenirse yerel OCR servisi (captcha-ocr) ile otomatik çözülür.
 // - Tüm oturumlar SQLite registration_sessions tablosunda kalıcı saklanır.
 
 const crypto = require('crypto');
-const { proxyFetch, resolveProxyConfig } = require('./proxy-fetch');
+const { proxyFetch, resolveProxyConfig, randomUserAgent } = require('./proxy-fetch');
 const { TempTfClient } = require('./temp-mail');
+const { solveDataUrl, health: ocrHealth, CODE_RE, resolveUrl: resolveOcrUrl } = require('./captcha-ocr');
 
 const REGISTER_URL = 'https://mykoretro.com/register.php';
 const CAPTCHA_URL = 'https://mykoretro.com/captcha.php';
+
+// Otomatik CAPTCHA çözme eşikleri (yerel OCR servisi kalibre edilmiş değerleriyle uyumlu)
+const OCR_MIN_CONF = 0.90;      // minCharacterConfidence alt sınırı
+const OCR_MIN_MARGIN = 0.10;    // en belirsiz karakterin ikinci adaya olan farkı
+const OCR_MAX_ATTEMPTS = 4;     // oturum başına toplam OCR/gönderim denemesi
+const OCR_RETRY_DELAY_MS = 2500; // reddedilen denemeden sonra bekleme (WAF/rate-limit)
+// Site reddi CAPTCHA kaynaklı değilse (hesap/e-posta çakışması) denemeyi tekrarlamayız
+const CAPTCHA_REJECT_RE = /captcha|g[üu]venlik kodu|do[ğg]rulama kodu|kod hatal[ıi]|yanl[ıi][şs]/i;
+const NON_CAPTCHA_REJECT_RE = /kullan[ıi]mda|kullan[ıi]l[ıi]yor|zaten|mevcut|e-?posta|hesap ad[ıi]|already/i;
 
 const NATION_LABELS = { 1: 'Karus', 2: 'El Morad' };
 const JOB_META = {
@@ -137,6 +147,9 @@ class RegistrationService {
         registerProxyId: row.registerProxyId || '',
         mailProxyId: row.mailProxyId || '',
         autoCreateInGame: !!row.autoCreateInGame,
+        autoCaptcha: !!row.autoCaptcha,
+        captchaAttempts: Number(row.captchaAttempts) || 0,
+        captchaCode: row.captchaCode || '',
         cookie: '',
         csrf: '',
         nonce: '',
@@ -148,11 +161,12 @@ class RegistrationService {
         pollTimer: null,
         pollAttempts: 0,
         inGameSent: new Set(),
+        autoBusy: false,
         createdAt: row.createdAt ? new Date(row.createdAt).getTime() : Date.now(),
         updatedAt: row.updatedAt ? new Date(row.updatedAt).getTime() : Date.now(),
         persisted: true,
       };
-      if (s.phase === 'awaiting_captcha' || s.phase === 'submitting') {
+      if (s.phase === 'awaiting_captcha' || s.phase === 'submitting' || s.phase === 'solving_captcha') {
         s.phase = 'error';
         s.error = 'Oturum tamamlanmadan sunucu yeniden başlatıldı';
       }
@@ -180,6 +194,9 @@ class RegistrationService {
       registerProxyId: s.registerProxyId || '',
       mailProxyId: s.mailProxyId || '',
       autoCreateInGame: !!s.autoCreateInGame,
+      autoCaptcha: !!s.autoCaptcha,
+      captchaAttempts: Number(s.captchaAttempts) || 0,
+      captchaCode: s.captchaCode || '',
       verifyUrl: s.verifyUrl || '',
       gameAccountId: s.gameAccountId || '',
       error: s.error || '',
@@ -226,6 +243,10 @@ class RegistrationService {
       registerProxyId: s.registerProxyId || '',
       mailProxyId: s.mailProxyId || '',
       autoCreateInGame: s.autoCreateInGame,
+      autoCaptcha: !!s.autoCaptcha,
+      captchaAttempts: Number(s.captchaAttempts) || 0,
+      captchaCode: s.captchaCode || '',
+      captchaBusy: !!s.autoBusy,
       captchaDataUrl: s.captchaDataUrl,
       verifyUrl: s.verifyUrl,
       gameAccountId: s.gameAccountId,
@@ -238,9 +259,12 @@ class RegistrationService {
     return resolveProxyConfig(this.repo, this.warp, proxyId);
   }
 
-  async fetchRegisterPage(prevCookie = '', proxy = null) {
+  async fetchRegisterPage(prevCookie = '', proxy = null, userAgent = '') {
+    const headers = {};
+    if (prevCookie) headers.Cookie = prevCookie;
+    if (userAgent) headers['User-Agent'] = userAgent;
     const res = await proxyFetch(REGISTER_URL, {
-      headers: prevCookie ? { Cookie: prevCookie } : {},
+      headers,
       proxy,
     });
     if (!res.ok) throw new Error(`register.php açılamadı (HTTP ${res.status})`);
@@ -252,9 +276,11 @@ class RegistrationService {
     return { cookie, csrf, nonce, html };
   }
 
-  async fetchCaptchaImage(cookie, proxy = null) {
+  async fetchCaptchaImage(cookie, proxy = null, userAgent = '') {
+    const headers = { Cookie: cookie, Referer: REGISTER_URL };
+    if (userAgent) headers['User-Agent'] = userAgent;
     const res = await proxyFetch(`${CAPTCHA_URL}?_=${Date.now()}`, {
-      headers: { Cookie: cookie, Referer: REGISTER_URL },
+      headers,
       proxy,
     });
     if (!res.ok) throw new Error(`CAPTCHA görseli alınamadı (HTTP ${res.status})`);
@@ -266,6 +292,7 @@ class RegistrationService {
     const nation = Number(body.nation) === 2 ? 2 : 1;
     const job = JOB_META[body.job] ? body.job : 'warrior';
     const autoCreds = body.autoCredentials !== false;
+    const autoCaptcha = body.autoCaptcha === true;
     const rawAcc = autoCreds ? '' : String(body.account || '').replace(/[^a-zA-Z0-9]/g, '').slice(0, 18);
     const account = rawAcc.length >= 3 ? rawAcc : randomAccountName();
     const rawPass = autoCreds ? '' : String(body.password || '').replace(/\s+/g, '').slice(0, 11);
@@ -280,9 +307,10 @@ class RegistrationService {
       this.resolveProxy(mailProxyId),
     ]);
 
+    const userAgent = randomUserAgent();
     const email = await this.mail.createAddress({ proxy: mailProxy });
-    const page = await this.fetchRegisterPage('', regProxy);
-    const captchaDataUrl = await this.fetchCaptchaImage(page.cookie, regProxy);
+    const page = await this.fetchRegisterPage('', regProxy, userAgent);
+    const captchaDataUrl = await this.fetchCaptchaImage(page.cookie, regProxy, userAgent);
 
     const id = crypto.randomUUID();
     const session = {
@@ -299,7 +327,11 @@ class RegistrationService {
       proxyId: String(body.proxyId || ''),
       registerProxyId,
       mailProxyId,
+      userAgent,
       autoCreateInGame: !!body.autoCreateInGame,
+      autoCaptcha,
+      captchaAttempts: 0,
+      captchaCode: '',
       cookie: page.cookie,
       csrf: page.csrf,
       nonce: page.nonce,
@@ -321,6 +353,7 @@ class RegistrationService {
     this.pushLog(session, `Kayıt formu hazır (${regProxyName}): ${account} · ${NATION_LABELS[nation]} ${JOB_META[job].label}`);
     this.sessions.set(id, session);
     this.persist(session);
+    if (autoCaptcha) this.startAutoCaptcha(session);
     return this.publicView(session);
   }
 
@@ -359,10 +392,177 @@ class RegistrationService {
     const s = this.sessions.get(sessionId);
     if (!s) throw new Error('Kayıt oturumu bulunamadı');
     const regProxy = await this.resolveProxy(s.registerProxyId);
-    s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy);
+    s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy, s.userAgent);
     s.error = '';
     this.pushLog(s, 'CAPTCHA görseli yenilendi.');
     return this.publicView(s);
+  }
+
+  // ---------------------------------------------------------------- Otomatik CAPTCHA (yerel OCR)
+  delay(ms) {
+    return new Promise((resolve) => { setTimeout(resolve, ms); });
+  }
+
+  async ocrStatus() {
+    const url = resolveOcrUrl();
+    const ok = await ocrHealth({ url, force: true });
+    return { ok, url };
+  }
+
+  setAutoCaptcha(sessionId, enabled) {
+    const s = this.sessions.get(sessionId);
+    if (!s) throw new Error('Kayıt oturumu bulunamadı');
+    s.autoCaptcha = !!enabled;
+    this.pushLog(s, `CAPTCHA otomatik çözme ${s.autoCaptcha ? 'açıldı' : 'kapatıldı'}.`);
+    this.persist(s);
+    if (s.autoCaptcha && !s.autoBusy && s.phase === 'awaiting_captcha') this.startAutoCaptcha(s);
+    return this.publicView(s);
+  }
+
+  autoSolve(sessionId) {
+    const s = this.sessions.get(sessionId);
+    if (!s) throw new Error('Kayıt oturumu bulunamadı');
+    if (s.autoBusy) return this.publicView(s);
+    if (s.phase !== 'awaiting_captcha' && s.phase !== 'solving_captcha') {
+      throw new Error('Bu oturum CAPTCHA aşamasında değil');
+    }
+    s.autoCaptcha = true;
+    s.captchaAttempts = 0;
+    this.startAutoCaptcha(s);
+    return this.publicView(s);
+  }
+
+  // Arka plan görevi: HTTP yanıtını bloklamadan çözme + gönderim döngüsünü başlatır
+  startAutoCaptcha(s) {
+    if (s.autoBusy) return;
+    s.autoCaptcha = true;
+    s.autoBusy = true;
+    s.phase = 'solving_captcha';
+    s.error = '';
+    this.pushLog(s, 'CAPTCHA otomatik çözülüyor (yerel OCR servisi).');
+    this.persist(s);
+    this.runAutoCaptcha(s).catch((err) => {
+      s.autoBusy = false;
+      s.phase = 'awaiting_captcha';
+      s.error = `OCR hatası: ${err.message}`;
+      this.pushLog(s, s.error);
+      this.persist(s);
+    });
+  }
+
+  // Tek görseli çözüp eşiklerle değerlendirir: { ok, code, confidence, margin, reason }
+  async solveCaptchaImage(s) {
+    const result = await solveDataUrl(s.captchaDataUrl, { url: resolveOcrUrl() });
+    const confidence = Math.min(
+      Number(result.minCharacterConfidence || 0),
+      Number(result.confidence || 0),
+    );
+    const margin = Number.isFinite(result.minMargin) ? Number(result.minMargin) : 0;
+    if (!CODE_RE.test(result.code)) {
+      return {
+        ok: false,
+        code: result.code,
+        confidence,
+        margin,
+        reason: `OCR kodu beklenen 5 karakterlik alfabeye uymuyor (${result.code || 'boş'})`,
+      };
+    }
+    if (confidence < OCR_MIN_CONF || margin < OCR_MIN_MARGIN) {
+      return {
+        ok: false,
+        code: result.code,
+        confidence,
+        margin,
+        reason: `OCR güveni düşük (güven ${confidence.toFixed(3)} / eşik ${OCR_MIN_CONF}, fark ${margin.toFixed(3)} / eşik ${OCR_MIN_MARGIN})`,
+      };
+    }
+    return { ok: true, code: result.code, confidence, margin, method: result.method };
+  }
+
+  async runAutoCaptcha(s) {
+    const sessionId = s.id;
+    try {
+      if (!(await ocrHealth({ url: resolveOcrUrl() }))) {
+        s.phase = 'awaiting_captcha';
+        s.error = `CAPTCHA OCR servisi erişilemiyor (${resolveOcrUrl()}); kodu elle girin`;
+        this.pushLog(s, s.error);
+        return;
+      }
+      const regProxy = await this.resolveProxy(s.registerProxyId);
+      while (s.captchaAttempts < OCR_MAX_ATTEMPTS) {
+        if (!['solving_captcha', 'awaiting_captcha', 'submitting'].includes(s.phase)) break;
+        if (!s.captchaDataUrl) {
+          s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy, s.userAgent);
+        }
+        s.captchaAttempts++;
+        const attempt = s.captchaAttempts;
+        s.phase = 'solving_captcha';
+        s.error = '';
+
+        let solved;
+        try {
+          solved = await this.solveCaptchaImage(s);
+        } catch (err) {
+          this.pushLog(s, `Deneme ${attempt}: OCR hatası — ${err.message}`);
+          s.error = `OCR servisi hatası: ${err.message}`;
+          s.captchaDataUrl = '';
+          s.captchaCode = '';
+          this.persist(s);
+          await this.delay(OCR_RETRY_DELAY_MS);
+          continue;
+        }
+
+        if (!solved.ok) {
+          this.pushLog(s, `Deneme ${attempt}: ${solved.reason} — yeni görsel isteniyor.`);
+          s.error = solved.reason;
+          s.captchaCode = '';
+          s.captchaDataUrl = '';
+          this.persist(s);
+          await this.delay(OCR_RETRY_DELAY_MS);
+          continue;
+        }
+
+        s.captchaCode = solved.code;
+        this.pushLog(s, `Deneme ${attempt}: kod ${solved.code} (güven ${solved.confidence.toFixed(3)}, fark ${solved.margin.toFixed(3)}, ${solved.method || 'ocr'}).`);
+        this.persist(s);
+
+        try {
+          await this.submitRegistration(sessionId, { captcha: solved.code });
+        } catch (err) {
+          this.pushLog(s, `Kayıt gönderilemedi: ${err.message}`);
+          s.error = err.message;
+          s.phase = 'solving_captcha';
+          s.captchaDataUrl = '';
+          this.persist(s);
+          await this.delay(OCR_RETRY_DELAY_MS);
+          continue;
+        }
+
+        if (['waiting_email', 'verifying_email', 'creating_character', 'done'].includes(s.phase)) break;
+
+        // CAPTCHA dışı bir nedenle reddedildiyse (hesap/e-posta çakışması) tekrar denemek anlamsız
+        const rejection = String(s.error || '');
+        if (NON_CAPTCHA_REJECT_RE.test(rejection) && !CAPTCHA_REJECT_RE.test(rejection)) {
+          this.pushLog(s, `Otomatik çözme durduruldu: ${rejection}`);
+          s.phase = 'awaiting_captcha';
+          break;
+        }
+
+        // Reddedildi: submitRegistration yeni görsel + csrf/nonce üretti, döngü yeni kodla devam eder
+        s.phase = 'solving_captcha';
+        this.persist(s);
+        await this.delay(OCR_RETRY_DELAY_MS);
+      }
+
+      if (['solving_captcha', 'submitting'].includes(s.phase)) {
+        s.phase = 'awaiting_captcha';
+        s.error = s.error || `OCR ${OCR_MAX_ATTEMPTS} denemede kabul edilen kod üretemedi; kodu elle girin`;
+        this.pushLog(s, s.error);
+      }
+    } finally {
+      s.autoBusy = false;
+      this.persist(s);
+    }
   }
 
   async submitRegistration(sessionId, body = {}) {
@@ -415,6 +615,7 @@ class RegistrationService {
       headers: {
         'Content-Type': 'application/x-www-form-urlencoded',
         Cookie: s.cookie,
+        ...(s.userAgent ? { 'User-Agent': s.userAgent } : {}),
         Referer: REGISTER_URL,
         Origin: 'https://mykoretro.com',
       },
@@ -434,7 +635,7 @@ class RegistrationService {
       if (newCsrf) s.csrf = newCsrf;
       if (newNonce) s.nonce = newNonce;
       try {
-        s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy);
+        s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy, s.userAgent);
       } catch { /* yoksay */ }
       this.pushLog(s, `Kayıt reddedildi: ${s.error}`);
       this.persist(s);
@@ -548,9 +749,15 @@ class RegistrationService {
     this.persist(s);
 
     const regProxy = await this.resolveProxy(s.registerProxyId);
-    const vr = await proxyFetch(inbox.verifyUrl, { proxy: regProxy });
-    const vText = stripTags(vr.text()).slice(0, 200);
-    this.pushLog(s, `E-posta doğrulama yanıtı (HTTP ${vr.status}): ${vText || 'OK'}`);
+    const verifyRes = await this.verifyEmailLink(inbox.verifyUrl, regProxy);
+    if (!verifyRes.ok) {
+      s.phase = 'error';
+      s.error = verifyRes.message || 'E-posta doğrulama onaylanamadı';
+      this.pushLog(s, `E-posta doğrulama başarısız: ${s.error}`);
+      this.persist(s);
+      return true;
+    }
+    this.pushLog(s, `E-posta doğrulandı: ${verifyRes.message}`);
 
     await this.saveToGameAccounts(s, 'Doğrulandı');
 
@@ -562,6 +769,81 @@ class RegistrationService {
       this.persist(s);
     }
     return true;
+  }
+
+  async verifyEmailLink(verifyUrl, regProxy = null) {
+    // 1. Adım: verify_email.php?t=<token> -> 303 + Set-Cookie: koverify=<token> (çerezi kaybetmemek için redirect kapalı)
+    const uaHdr = s.userAgent ? { 'User-Agent': s.userAgent } : {};
+    const r1 = await proxyFetch(verifyUrl, { headers: uaHdr, proxy: regProxy, maxRedirects: 0 });
+    let cookie = mergeCookies(r1.setCookies, '');
+    let pageUrl = verifyUrl;
+    let pageRes = r1;
+
+    if ([301, 302, 303, 307, 308].includes(r1.status) && r1.headers?.location) {
+      pageUrl = new URL(r1.headers.location, verifyUrl).toString();
+      pageRes = await proxyFetch(pageUrl, {
+        headers: cookie ? { ...uaHdr, Cookie: cookie, Referer: verifyUrl } : { ...uaHdr, Referer: verifyUrl },
+        proxy: regProxy,
+        maxRedirects: 0,
+      });
+      cookie = mergeCookies(pageRes.setCookies, cookie);
+    }
+
+    const pageHtml = pageRes.text();
+    const pageErr = extractMykoError(pageHtml);
+    if (pageErr) return { ok: false, message: pageErr };
+
+    // 2. Adım: Sayfadaki onay formunu (action="verify_email.php", method="post", csrf + nonce) bul ve gönder
+    const formMatch = pageHtml.match(/<form[^>]*action=["'][^"']*verify_email\.php[^"']*["'][^>]*>([\s\S]*?)<\/form>/i);
+    if (formMatch) {
+      const formInner = formMatch[1];
+      const params = new URLSearchParams();
+      const hiddenRe = /<input[^>]*type=["']hidden["'][^>]*>/gi;
+      let m;
+      while ((m = hiddenRe.exec(formInner)) !== null) {
+        const tag = m[0];
+        const nameM = tag.match(/name=["']([^"']+)["']/i);
+        const valM = tag.match(/value=["']([^"']*)["']/i);
+        if (nameM?.[1]) params.set(nameM[1], valM ? valM[1] : '');
+      }
+      const postUrl = new URL('verify_email.php', pageUrl).toString();
+      let postRes = await proxyFetch(postUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          ...uaHdr,
+          ...(cookie ? { Cookie: cookie } : {}),
+          Referer: pageUrl,
+          Origin: 'https://mykoretro.com',
+        },
+        body: params.toString(),
+        proxy: regProxy,
+        maxRedirects: 0,
+      });
+      cookie = mergeCookies(postRes.setCookies, cookie);
+      if ([301, 302, 303, 307, 308].includes(postRes.status) && postRes.headers?.location) {
+        const nextUrl = new URL(postRes.headers.location, postUrl).toString();
+        postRes = await proxyFetch(nextUrl, {
+          headers: cookie ? { ...uaHdr, Cookie: cookie, Referer: postUrl } : { ...uaHdr, Referer: postUrl },
+          proxy: regProxy,
+          maxRedirects: 0,
+        });
+      }
+      const postHtml = postRes.text();
+      const postErr = extractMykoError(postHtml);
+      if (postErr) return { ok: false, message: postErr };
+      if (/id=["']verify-button["']/i.test(postHtml)) {
+        return { ok: false, message: 'Doğrulama onay formu gönderilemedi (onay düğmesi hâlâ görünüyor)' };
+      }
+      const art = postHtml.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+      const summary = stripTags(art ? art[1] : postHtml).slice(0, 200);
+      return { ok: true, message: summary || `HTTP ${postRes.status}` };
+    }
+
+    // Form yoksa (sunucu tek adımda onayladıysa) article metnini döndür
+    const art = pageHtml.match(/<article[^>]*>([\s\S]*?)<\/article>/i);
+    const summary = stripTags(art ? art[1] : pageHtml).slice(0, 200);
+    return { ok: pageRes.ok, message: summary || `HTTP ${pageRes.status}` };
   }
 
   async beginInGameCreation(s) {
@@ -622,17 +904,19 @@ class RegistrationService {
         s.inGameSent.add('nation');
         this.pushLog(s, `Irk seçiliyor: ${NATION_LABELS[s.nation]} (${s.nation})`);
         this.hub.sendCommand(managerName, 'player.selectNation', { name: p.name, nation: s.nation }).catch(() => {});
-      } else if (step === 'CharacterSelect' && !choices.creation?.pending) {
+      } else if ((step === 'CharacterChoose' || step === 'CharacterSelect') && !choices.creation?.pending) {
         const existingChar = (choices.characters || []).find((c) => c.name);
         if (existingChar && !s.inGameSent.has('selectChar')) {
           s.inGameSent.add('selectChar');
           this.pushLog(s, `Karakter seçiliyor: ${existingChar.name} (slot ${existingChar.slot})`);
           this.hub.sendCommand(managerName, 'player.selectCharacter', { name: p.name, slot: existingChar.slot }).catch(() => {});
         } else if (!existingChar && !s.inGameSent.has('createChar')) {
+          const actualNation = Number(choices.creation?.nation || s.nation);
           const creationChoices = choices.creation?.choices || [];
-          const wantedClassId = JOB_META[s.job].classIds[s.nation];
-          const row = creationChoices.find((r) => Number(r.nation) === s.nation && Number(r.classId) === wantedClassId)
-            || creationChoices.find((r) => Number(r.nation) === s.nation);
+          const wantedClassId = JOB_META[s.job].classIds[actualNation] || JOB_META[s.job].classIds[s.nation];
+          // 1299'da geçerli olan ilk ırk/sınıf eşleşmesini seç (Karus Mage -> Race 3 Wrinkle Tuarek, El Morad -> Race 11/12/13)
+          const row = creationChoices.find((r) => Number(r.nation) === actualNation && Number(r.classId) === wantedClassId)
+            || creationChoices.find((r) => Number(r.nation) === actualNation);
           if (row) {
             s.inGameSent.add('createChar');
             const attrs = Array.isArray(row.minimumAttributes) ? row.minimumAttributes.map(Number) : [60, 60, 60, 60, 60];
@@ -648,8 +932,20 @@ class RegistrationService {
               hair: Number(row.hairStyle?.min ?? 0),
               attributes: attrs,
             };
-            this.pushLog(s, `Karakter oluşturuluyor: ${payload.name} (class=${payload.classId}, race=${payload.race})`);
-            this.hub.sendCommand(managerName, 'player.createCharacter', { name: p.name, character: payload }).catch(() => {});
+            this.pushLog(s, `Karakter oluşturuluyor: ${payload.name} (nation=${actualNation}, race=${payload.race}, class=${payload.classId})`);
+            this.hub.sendCommand(managerName, 'player.createCharacter', { name: p.name, character: payload })
+              .then((res) => {
+                if (res && res.ok === false) {
+                  s.error = res.error || 'Karakter oluşturulamadı';
+                  this.pushLog(s, `Karakter oluşturma hatası: ${s.error}`);
+                  this.persist(s);
+                }
+              })
+              .catch((err) => {
+                s.error = err.message || 'Karakter oluşturulamadı';
+                this.pushLog(s, `Karakter oluşturma hatası: ${s.error}`);
+                this.persist(s);
+              });
           }
         }
       }

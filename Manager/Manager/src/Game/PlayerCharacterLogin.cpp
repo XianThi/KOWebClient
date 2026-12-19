@@ -448,7 +448,7 @@ void PlayerCharacter::SelectCharacter()
         slots.push_back({{"slot", i}, {"empty", empty}, {"name", empty ? "" : it->displayName}});
     }
     AskForChoice(LoginStep::CharacterChoose,
-        {{"characters", std::move(list)}, {"slots", std::move(slots)}, {"creation", m_creation.ToJson()}}, note);
+        {{"characters", std::move(list)}, {"slots", std::move(slots)}, {"creation", m_creation.ToJson(m_flow.settings.protocol.IsKo1298())}}, note);
 }
 
 void PlayerCharacter::AskNation(const std::string& note)
@@ -456,7 +456,7 @@ void PlayerCharacter::AskNation(const std::string& note)
     nlohmann::json nations = nlohmann::json::array();
     for (const auto& [nation, name] : GameData::Get().nations)
         nations.push_back({{"nation", nation}, {"name", name}});
-    AskForChoice(LoginStep::NationSelect, {{"nations", std::move(nations)}, {"creation", m_creation.ToJson()}}, note);
+    AskForChoice(LoginStep::NationSelect, {{"nations", std::move(nations)}, {"creation", m_creation.ToJson(m_flow.settings.protocol.IsKo1298())}}, note);
 }
 
 void PlayerCharacter::CreationResult(const std::string& operation, unsigned status, bool success, const std::string& message)
@@ -464,7 +464,7 @@ void PlayerCharacter::CreationResult(const std::string& operation, unsigned stat
     m_creation.result = {{"operation", operation}, {"status", status}, {"success", success}, {"message", message}};
     std::lock_guard lock(m_errorMutex);
     if (m_choices.is_object() && m_choices.contains("creation"))
-        m_choices["creation"] = m_creation.ToJson();
+        m_choices["creation"] = m_creation.ToJson(m_flow.settings.protocol.IsKo1298());
 }
 
 // Komut thread'inden strand'de iş çalıştırır ve sonucunu (hata metni, boşsa başarı) bekler.
@@ -555,7 +555,9 @@ bool PlayerCharacter::CreateCharacter(nlohmann::json payload, std::string* error
             m_creation.pendingOpcode = WIZ_NEW_CHAR;
             CreationResult("create", 0, false, "");
             m_creation.result["pending"] = true;
-            LOG_INFO("[{}] WIZ_NEW_CHAR: slot {} '{}'", GetName(), payload.value("slot", 0), payload.value("name", std::string()));
+            LOG_INFO("[{}] WIZ_NEW_CHAR: nation={} slot={} '{}' race={} class={} face={} hair={}", GetName(),
+                int(m_creation.nation), payload.value("slot", 0), payload.value("name", std::string()),
+                payload.value("race", 0), payload.value("classId", 0), payload.value("face", 0), payload.value("hair", 0));
             SendGame(packet);
             ArmLoginTimer(std::chrono::seconds(15), FlowWait::CreationReply);
             return {};
@@ -925,6 +927,12 @@ void PlayerCharacter::FailLogin(const std::string& reason, bool final)
     {
         ReturnToServerSelect(reason);
         return;
+    }
+    if (final)
+    {
+        m_relog.armed = false;
+        m_relog.running = false;
+        m_relogTimer.cancel();
     }
     LOG_ERROR("[{}] Giriş başarısız ({}): {}", GetName(), ToString(GetLoginStep()), reason);
     if (m_loginStep != LoginStep::Failed)

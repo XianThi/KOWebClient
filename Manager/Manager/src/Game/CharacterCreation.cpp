@@ -36,20 +36,50 @@ std::string NationErrorText(uint8 status)
                        : std::format("Ulus seçimi kabul edilmedi ({})", status);
 }
 
-json CharacterCreationState::ToJson() const
+static bool IsValid1298Choice(unsigned nation, unsigned race, unsigned classId)
+{
+    // KnightOnline-Godot 1299 new_character.json (14 geçerli kombinasyon; Puri Tuarek Mage ve Porutu yok)
+    if (nation == 1)
+        return (race == 1 && classId == 101)
+            || (race == 2 && (classId == 102 || classId == 104))
+            || (race == 3 && classId == 103)
+            || (race == 4 && classId == 104);
+    if (nation == 2)
+        return (race == 11 && classId == 201)
+            || ((race == 12 || race == 13) && (classId == 201 || classId == 202 || classId == 203 || classId == 204));
+    return false;
+}
+
+json CharacterCreationState::ToJson(bool isKo1298) const
 {
     const auto& metadata = CharacterCreationMetadata();
     json choices = json::array();
     for (const auto& row : metadata["choices"])
-        if (row.value("nation", 0u) == nation)
-            choices.push_back(row);
+    {
+        const unsigned rNation = row.value("nation", 0u);
+        const unsigned rRace = row.value("race", 0u);
+        const unsigned rClass = row.value("classId", 0u);
+        if (rNation != nation)
+            continue;
+        if (isKo1298 && !IsValid1298Choice(rNation, rRace, rClass))
+            continue;
+        json entry = row;
+        if (isKo1298)
+        {
+            // 1298/1299 KoCharacterCreateUi: MAX_FACE = 3 (0..3), MAX_HAIR = 2 (0..2)
+            entry["face"] = {{"min", 0}, {"max", 3}, {"default", 0}};
+            entry["hairStyle"] = {{"min", 0}, {"max", 2}, {"default", 0}};
+            entry["defaultHair"] = 0;
+        }
+        choices.push_back(std::move(entry));
+    }
     return {
         {"nation", nation},
         {"pending", pending},
         {"result", result},
         {"choices", std::move(choices)},
         {"attributeOrder", metadata["attributeOrder"]},
-        {"slotCount", metadata.value("slotCount", 4)},
+        {"slotCount", isKo1298 ? 3 : metadata.value("slotCount", 4)},
         {"nameMaxBytes", metadata.value("nameMaxBytes", 20)},
     };
 }
@@ -95,6 +125,8 @@ Packet MakeNewCharacterPacket(const json& payload, uint8 nation, const std::vect
 
     const unsigned race = Integer(payload, "race", UINT8_MAX);
     const unsigned classId = Integer(payload, "classId", UINT16_MAX);
+    if (isKo1298 && !IsValid1298Choice(nation, race, classId))
+        throw CreationError(2, "Irk ve sınıf seçilen ulusa uymuyor (1299)");
     const json* row = nullptr;
     for (const auto& r : CharacterCreationMetadata()["choices"])
         if (r.value("nation", 0u) == nation && r.value("race", 0u) == race && r.value("classId", 0u) == classId)
@@ -104,9 +136,12 @@ Packet MakeNewCharacterPacket(const json& payload, uint8 nation, const std::vect
 
     const unsigned face = Integer(payload, "face", UINT8_MAX);
     const unsigned hair = Integer(payload, "hair", UINT32_MAX);
-    const unsigned style = hair >> 24;
-    if (face < (*row)["face"].value("min", 0u) || face > (*row)["face"].value("max", 0u)
-        || style < (*row)["hairStyle"].value("min", 0u) || style > (*row)["hairStyle"].value("max", 0u))
+    const unsigned style = (isKo1298 && hair <= UINT8_MAX) ? hair : (hair >> 24);
+    const unsigned faceMin = isKo1298 ? 0u : (*row)["face"].value("min", 0u);
+    const unsigned faceMax = isKo1298 ? 3u : (*row)["face"].value("max", 0u);
+    const unsigned hairMin = isKo1298 ? 0u : (*row)["hairStyle"].value("min", 0u);
+    const unsigned hairMax = isKo1298 ? 2u : (*row)["hairStyle"].value("max", 0u);
+    if (face < faceMin || face > faceMax || style < hairMin || style > hairMax)
         throw CreationError(0, "Görünüm ırkın sınırları dışında");
 
     if (!payload.contains("attributes") || !payload["attributes"].is_array() || payload["attributes"].size() != 5)

@@ -171,9 +171,22 @@ public:
     void SetNavigation(NavigationService* service) { m_navService = service; }
     // Parti lideri hedefi için diğer karakterlere erişim (PlayerManager verir)
     void SetPeerTargetLookup(std::function<int32(const std::string& characterName)> lookup) { m_peerTarget = std::move(lookup); }
+    // Aynı Manager'daki parti üyelerinin uzak (görüş dışı, aynı bölge) konumu
+    void SetPeerPosLookup(std::function<std::optional<Position>(const std::string& characterName, uint16 zone)> lookup) { m_peerPos = std::move(lookup); }
     // Aynı Manager'da bu adla oyunda bir karakter var mı (parti davetini kabul)
     void SetPeerCheck(std::function<bool(const std::string& characterName)> check) { m_isPeer = std::move(check); }
     int32 PublicTarget() const { return m_publicTarget; }
+    struct PublicPosition
+    {
+        uint16 zone = 0;
+        Position pos;
+        bool valid = false;
+    };
+    PublicPosition GetPublicPosition() const
+    {
+        std::lock_guard lock(m_errorMutex);
+        return m_publicPos;
+    }
     // Çevredeki NPC/oyuncu listeleri dahil dünya ayrıntısı (strand üzerinde kopyalanır)
     nlohmann::json WorldJson();
 
@@ -396,6 +409,7 @@ private:
     // ---- El ile eşya, banka, VIP depo ve dükkan işlemleri (PlayerCharacterItems.cpp)
     void RecvManualService(Packet& packet);
     void TickItems(int64_t now);
+    void TickAutoEquip(int64_t now);
     void ApproachNpc(uint32 npcId, std::function<void(std::string error)> ready);
     void BeginItemOp(int64_t now);
     nlohmann::json ItemsJson() const;
@@ -631,6 +645,7 @@ private:
     } m_combat;
     // Aynı Manager'daki karakterlerin hedefi (parti lideri modu): karakter adı -> hedef kimliği
     std::function<int32(const std::string&)> m_peerTarget;
+    std::function<std::optional<Position>(const std::string&, uint16)> m_peerPos;
     std::function<bool(const std::string&)> m_isPeer;
     std::atomic<int32> m_publicTarget{-1};
     Assistant m_assistant;
@@ -716,8 +731,12 @@ private:
         uint32 itemId = 0;
         uint32 count = 0;
         int64_t waitUntil = 0;
+        bool autoEquip = false;
         std::string label;
     } m_itemOp;
+    int64_t m_autoEquipNextAt = 0;
+    int64_t m_npcLearnNextAt = 0;
+    std::unordered_map<uint32, int64_t> m_autoEquipFailUntil;
     std::deque<ItemOp> m_itemQueue; // tamir hepsi gibi sıralı işlemler
     struct NpcSession
     {
@@ -896,6 +915,7 @@ private:
     nlohmann::json m_choices;    // Web'e gösterilecek seçim listesi (m_errorMutex)
     nlohmann::json m_captchaJson; // captcha durumu (m_errorMutex)
     nlohmann::json m_worldSummary; // dünya özeti; revizyon değişince strand'de yenilenir (m_errorMutex)
+    PublicPosition m_publicPos;    // aynı Manager içi parti lideri uzak takip konumu (m_errorMutex)
 
     mutable std::mutex m_infoMutex;
     CharacterInfo m_info;
