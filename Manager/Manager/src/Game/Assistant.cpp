@@ -1173,7 +1173,7 @@ AssistantIntent Assistant::DecideActive(const AssistantContext& c)
     for (const auto& m : c.party)
         if (m.leader && m.id != c.world.selfId)
             leader = &m;
-    if (support && !c.manualMoving && m_profile.party.follow && leader && leader->visible)
+    if (support && !c.manualMoving && !c.leaderOnTrip && m_profile.party.follow && leader && leader->visible)
     {
         const float d = Distance(leader->pos, c.world.pos);
         const bool fighting = c.world.target.id >= 0 && c.world.target.hpKnown && c.world.target.hp > 0;

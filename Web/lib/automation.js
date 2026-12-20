@@ -4,6 +4,7 @@
 // Karakter oyuna girdiğinde ve ayar değiştiğinde ayarlar player.action ile Manager'a gönderilir; Manager diske yazmaz.
 
 const { applyAutoSkills } = require('./skill-planner');
+const { planStatAllocation, planSkillAllocation } = require('./build-templates');
 
 const SECTION_ACTIONS = [
   // [ayar bölümü, Manager eylemi, argüman adı]
@@ -47,6 +48,15 @@ function defaultSettings() {
         includeAoe: false,
         maxAttack: 4,
         mode: 'replace',
+      },
+      autoPoints: {
+        enabled: false,
+        statEnabled: true,
+        statTemplate: '',
+        statCustom: '',
+        skillEnabled: true,
+        skillTemplate: '',
+        skillCustom: '',
       },
     },
     services: {
@@ -107,6 +117,8 @@ class Automation {
     this.tooltips = tooltips;
     this.inGame = new Map(); // "manager/player" -> oyunda mı (geçişte ayarlar gönderilir)
     this.skillSig = new Map(); // "manager/player" -> `${classId}|${level}|${skillPoints}`
+    this.pointBusy = new Set(); // "manager/player" -> puan dağıtımı sürüyor
+    this.pointNextAt = new Map(); // "manager/player" -> sonraki kontrol zamanı (ms)
     hub.onStatus = (managerName, status) => this.onStatus(managerName, status);
   }
 
@@ -140,8 +152,12 @@ class Automation {
           this.skillSig.set(key, sig);
           this.syncAutoSkills(managerName, player).catch((err) => console.warn(`[otomasyon] autoSkills ${key}: ${err.message}`));
         }
+        if ((w.points?.stat > 0 || w.points?.skill > 0) && !this.pointBusy.has(key) && Date.now() >= (this.pointNextAt.get(key) || 0)) {
+          this.syncAutoPoints(managerName, player, false).catch((err) => console.warn(`[otomasyon] autoPoints ${key}: ${err.message}`));
+        }
       } else if (!nowInGame) {
         this.skillSig.delete(key);
+        this.pointNextAt.delete(key);
       }
     }
     for (const key of this.inGame.keys()) if (key.startsWith(`${managerName}/`) && !seen.has(key)) {
@@ -166,6 +182,64 @@ class Automation {
     const saved = await this.save(identity, null, res.settings);
     await this.pushSection(managerName, player.name, saved, 'assistant');
     return { ...res, settings: saved };
+  }
+
+  async syncAutoPoints(managerName, player, force = false) {
+    const key = `${managerName}/${player?.name}`;
+    const identity = identityOf(player);
+    const w = player?.world;
+    if (!identity || !w?.points) return { applied: false, stats: [], skills: [] };
+    const settings = this.settingsFor(identity.serverName, identity.characterName);
+    const ap = settings.assistant?.autoPoints || {};
+    if (!force && !ap.enabled) return { applied: false, stats: [], skills: [] };
+    const statPlan = (ap.statEnabled !== false && ap.statTemplate) ? planStatAllocation(w, ap.statTemplate, ap.statCustom) : [];
+    const skillPlan = (ap.skillEnabled !== false && ap.skillTemplate) ? planSkillAllocation(w, ap.skillTemplate, ap.skillCustom) : [];
+    if (!statPlan.length && !skillPlan.length) {
+      this.pointNextAt.set(key, Date.now() + 5000);
+      return { applied: false, stats: [], skills: [] };
+    }
+    if (this.pointBusy.has(key)) return { applied: false, busy: true, stats: [], skills: [] };
+    this.pointBusy.add(key);
+    const spentStats = [];
+    const spentSkills = [];
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Güvenli tek-tek dağıtım: her puan ayrı istek (count=1) + insan benzeri gecikme; sunucu reddederse hemen durur.
+    // Otomatik modda tur başına en fazla 15 puan verip sonraki durum paketinde sunucudan güncel puanı doğrular.
+    const maxPerPass = force ? 255 : 15;
+    try {
+      let statBudget = maxPerPass;
+      for (const item of statPlan) {
+        if (statBudget <= 0) break;
+        const target = Math.min(item.count, statBudget);
+        let done = 0;
+        for (let i = 0; i < target; i++) {
+          const res = await this.action(managerName, player.name, 'stat.add', { type: item.type, count: 1 });
+          if (!res?.ok) { statBudget = 0; break; }
+          done++;
+          statBudget--;
+          if (i + 1 < target || statBudget > 0) await sleep(280);
+        }
+        if (done > 0) spentStats.push({ ...item, count: done });
+      }
+      let skillBudget = maxPerPass;
+      for (const item of skillPlan) {
+        if (skillBudget <= 0) break;
+        const target = Math.min(item.count, skillBudget);
+        let done = 0;
+        for (let i = 0; i < target; i++) {
+          const res = await this.action(managerName, player.name, 'skill.addPoint', { tree: item.tree, count: 1 });
+          if (!res?.ok) { skillBudget = 0; break; }
+          done++;
+          skillBudget--;
+          if (i + 1 < target || skillBudget > 0) await sleep(380);
+        }
+        if (done > 0) spentSkills.push({ ...item, count: done });
+      }
+      return { applied: spentStats.length > 0 || spentSkills.length > 0, stats: spentStats, skills: spentSkills };
+    } finally {
+      this.pointBusy.delete(key);
+      this.pointNextAt.set(key, Date.now() + 3000);
+    }
   }
 
   async action(managerName, playerName, action, args) {

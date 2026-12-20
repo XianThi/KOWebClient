@@ -392,9 +392,14 @@ class RegistrationService {
     const s = this.sessions.get(sessionId);
     if (!s) throw new Error('Kayıt oturumu bulunamadı');
     const regProxy = await this.resolveProxy(s.registerProxyId);
+    // Her yenilemede register.php'den taze csrf ve nonce al (eski tokenları sabit tutma)
+    const page = await this.fetchRegisterPage(s.cookie, regProxy, s.userAgent);
+    s.cookie = page.cookie;
+    s.csrf = page.csrf;
+    s.nonce = page.nonce;
     s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy, s.userAgent);
     s.error = '';
-    this.pushLog(s, 'CAPTCHA görseli yenilendi.');
+    this.pushLog(s, 'Yeni csrf/nonce ve CAPTCHA görseli alındı.');
     return this.publicView(s);
   }
 
@@ -594,13 +599,21 @@ class RegistrationService {
     if (body.autoCreateInGame !== undefined) s.autoCreateInGame = !!body.autoCreateInGame;
 
     const regProxy = await this.resolveProxy(s.registerProxyId);
+    if (!s.csrf || !s.nonce) {
+      const fresh = await this.fetchRegisterPage(s.cookie, regProxy, s.userAgent);
+      s.cookie = fresh.cookie;
+      s.csrf = fresh.csrf;
+      s.nonce = fresh.nonce;
+    }
+    const usedCsrf = s.csrf;
+    const usedNonce = s.nonce;
     s.phase = 'submitting';
     s.error = '';
     this.pushLog(s, `Kayıt gönderiliyor: ${s.account} (${s.email})...`);
 
     const form = new URLSearchParams({
-      csrf: s.csrf,
-      nonce: s.nonce,
+      csrf: usedCsrf,
+      nonce: usedNonce,
       account: s.account,
       password: s.password,
       password2: s.password,
@@ -632,8 +645,21 @@ class RegistrationService {
       s.error = errText || 'Kayıt kabul edilmedi (CAPTCHA hatalı veya hesap/e-posta kullanımda olabilir)';
       const newCsrf = extractHidden(html, 'csrf');
       const newNonce = extractHidden(html, 'nonce');
-      if (newCsrf) s.csrf = newCsrf;
-      if (newNonce) s.nonce = newNonce;
+      // Yanıttan taze (farklı) nonce/csrf gelmediyse register.php'yi yeniden çekerek garanti taze token al
+      if (newCsrf && newNonce && newNonce !== usedNonce) {
+        s.csrf = newCsrf;
+        s.nonce = newNonce;
+      } else {
+        try {
+          const fresh = await this.fetchRegisterPage(s.cookie, regProxy, s.userAgent);
+          s.cookie = fresh.cookie;
+          s.csrf = fresh.csrf;
+          s.nonce = fresh.nonce;
+        } catch {
+          if (newCsrf) s.csrf = newCsrf;
+          if (newNonce) s.nonce = newNonce;
+        }
+      }
       try {
         s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy, s.userAgent);
       } catch { /* yoksay */ }
@@ -749,7 +775,7 @@ class RegistrationService {
     this.persist(s);
 
     const regProxy = await this.resolveProxy(s.registerProxyId);
-    const verifyRes = await this.verifyEmailLink(inbox.verifyUrl, regProxy);
+    const verifyRes = await this.verifyEmailLink(inbox.verifyUrl, regProxy, s.userAgent);
     if (!verifyRes.ok) {
       s.phase = 'error';
       s.error = verifyRes.message || 'E-posta doğrulama onaylanamadı';
@@ -771,9 +797,9 @@ class RegistrationService {
     return true;
   }
 
-  async verifyEmailLink(verifyUrl, regProxy = null) {
+  async verifyEmailLink(verifyUrl, regProxy = null, userAgent = '') {
     // 1. Adım: verify_email.php?t=<token> -> 303 + Set-Cookie: koverify=<token> (çerezi kaybetmemek için redirect kapalı)
-    const uaHdr = s.userAgent ? { 'User-Agent': s.userAgent } : {};
+    const uaHdr = userAgent ? { 'User-Agent': userAgent } : {};
     const r1 = await proxyFetch(verifyUrl, { headers: uaHdr, proxy: regProxy, maxRedirects: 0 });
     let cookie = mergeCookies(r1.setCookies, '');
     let pageUrl = verifyUrl;
@@ -851,8 +877,10 @@ class RegistrationService {
     this.pushLog(s, `Oyuna giriş ve ${NATION_LABELS[s.nation]} / ${JOB_META[s.job].label} karakter oluşturma başlatılıyor (${s.manager})...`);
     this.persist(s);
     try {
-      let pairing = this.repo.characters().find((c) => c.manager === s.manager && c.name.toLowerCase() === s.account.toLowerCase());
+      let pairing = this.repo.characters().find((c) => c.gameAccountId === s.gameAccountId)
+        || this.repo.characters().find((c) => c.name.toLowerCase() === s.account.toLowerCase());
       if (!pairing) {
+        // manager: null ile oluştur -> aşağıdaki player.add Manager'a ekleyip DB'de manager alanını bağlar
         pairing = await this.repo.createCharacter({
           accountId: null,
           gameAccountId: s.gameAccountId,
@@ -860,14 +888,34 @@ class RegistrationService {
           name: s.account,
           proxyId: s.proxyId || null,
           note: `${NATION_LABELS[s.nation]} ${JOB_META[s.job].label}`,
-          manager: s.manager,
+          manager: null,
           activeProxyId: null,
         });
       }
-      const res = await this.access.dispatchCommand(this.localAccount, {
-        manager: s.manager,
-        command: 'player.login',
-        args: { name: s.account },
+      // Oyuncu Manager'da yüklü değilse önce Manager'a ekle
+      const live = this.access.livePlayer(s.manager, s.account);
+      if (!live) {
+        if (pairing.manager) {
+          // DB'de zaten bağlıysa doğrudan Manager'a ekle
+          const addRaw = await this.hub.sendCommand(s.manager, 'player.add', { name: s.account });
+          if (!addRaw?.ok && !/zaten/i.test(addRaw?.error || '')) {
+            throw new Error(addRaw?.error || "Oyuncu Manager'a eklenemedi");
+          }
+          if (pairing.manager !== s.manager) {
+            await this.repo.updateCharacter(pairing.id, { manager: s.manager, activeProxyId: null });
+          }
+        } else {
+          const addRes = await this.access.execute(this.localAccount, s.manager, 'player.add', {
+            name: s.account,
+            characterId: pairing.id,
+          });
+          if (!addRes?.ok) {
+            throw new Error(addRes?.error || "Oyuncu Manager'a eklenemedi");
+          }
+        }
+      }
+      const res = await this.access.execute(this.localAccount, s.manager, 'player.login', {
+        name: s.account,
       });
       if (!res?.ok) throw new Error(res?.error || 'Oyuna giriş başlatılamadı');
     } catch (err) {

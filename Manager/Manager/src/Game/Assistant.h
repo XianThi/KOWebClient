@@ -198,6 +198,7 @@ struct AssistantContext
     int64_t now = 0;              // steady ms
     bool moving = false;
     bool manualMoving = false;    // el ile / şablon / NPC yürüyüşü sürerken parti takibi bölemez
+    bool leaderOnTrip = false;    // parti lideri satış/tamir/ikmal/banka gezisindeyken takip duraklatılır
     bool casting = false;
     bool basicReady = false;
     float attackRange = 2;        // silah menzili (metre; hedef boyutları dahil)

@@ -210,6 +210,7 @@ async function singleRequest(urlStr, { method = 'GET', headers = {}, body = null
 
   const bodyBuf = body == null ? null : (Buffer.isBuffer(body) ? body : Buffer.from(String(body), 'utf8'));
   const reqHeaders = {
+    Host: url.host,
     'User-Agent': DEFAULT_UA,
     'Accept-Encoding': 'gzip, deflate',
     Connection: 'close',
@@ -219,8 +220,13 @@ async function singleRequest(urlStr, { method = 'GET', headers = {}, body = null
     reqHeaders['Content-Length'] = String(bodyBuf.length);
   }
 
+  // NOT: Node.js'de https.request({ agent: false, createConnection }) createConnection'ı yoksayıp doğrudan bağlanabiliyor.
+  // stream zaten proxy tüneli + (https ise) tls.connect ile sarılı olduğu için, özel http.Agent.createConnection üzerinden
+  // http.request kullanmak tüm trafiğin %100 proxy tünelinden geçmesini garanti eder.
+  const tunnelAgent = new http.Agent({ keepAlive: false });
+  tunnelAgent.createConnection = () => stream;
+
   return new Promise((resolve, reject) => {
-    const mod = isHttps ? https : http;
     let done = false;
     const finishErr = (err) => {
       if (done) return;
@@ -232,14 +238,14 @@ async function singleRequest(urlStr, { method = 'GET', headers = {}, body = null
     };
     const timer = setTimeout(() => finishErr(new Error('HTTP isteği zaman aşımına uğradı')), timeoutMs);
 
-    const req = mod.request({
+    stream.on('error', finishErr);
+    const req = http.request({
       hostname: host,
       port,
       path: `${url.pathname || '/'}${url.search || ''}`,
       method,
       headers: reqHeaders,
-      agent: false,
-      createConnection: () => stream,
+      agent: tunnelAgent,
     }, (res) => {
       const chunks = [];
       res.on('data', (c) => chunks.push(c));
@@ -299,6 +305,7 @@ async function resolveProxyConfig(repo, warp, proxyId) {
   if (!proxyId) return null;
   const p = repo?.findProxy?.(proxyId);
   if (!p) throw new Error('Seçilen proxy bulunamadı');
+  if (p.archived) throw new Error(`Seçilen proxy arşivde (başarısız): ${p.name}`);
   if (p.enabled === false) throw new Error(`Seçilen proxy pasif: ${p.name}`);
   if (p.type === 'warp') {
     if (!warp) throw new Error('WARP yöneticisi hazır değil');

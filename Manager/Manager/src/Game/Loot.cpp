@@ -154,6 +154,26 @@ void LootTracker::Expire(int64_t now)
     std::erase_if(m_bundles, [&](const auto& e) { return now - e.second.seenAt > kLifetimeMs; });
 }
 
+bool LootTracker::RemoveItem(uint32 bundleId, uint32 itemId)
+{
+    auto it = m_bundles.find(bundleId);
+    if (it == m_bundles.end())
+        return true;
+    auto& b = it->second;
+    if (itemId != 0)
+    {
+        for (auto& item : b.items)
+            if (item.id == itemId)
+            {
+                item = {};
+                break;
+            }
+    }
+    if (b.slotsLeft > 0)
+        --b.slotsLeft;
+    return b.slotsLeft == 0;
+}
+
 void LootTracker::Failed(uint32 bundleId, int64_t now, int64_t retryDelayMs)
 {
     if (auto it = m_bundles.find(bundleId); it != m_bundles.end())

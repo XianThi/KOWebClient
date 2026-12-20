@@ -276,7 +276,7 @@ class FleetService {
       }
       if (command === 'logout') {
         if (live.player.stage === 'Offline') return { manager, player, characterName, ok: true, skipped: true };
-        const r = await this.access.execute(account, manager, 'player.logout', { name: player });
+        const r = await this.access.execute(account, manager, 'player.disconnect', { name: player });
         return { manager, player, characterName, ok: !!r.ok, error: r.error, data: r.data };
       }
       if (live.player.stage !== 'InGame') {
@@ -357,6 +357,7 @@ class FleetService {
       }
       try {
         const s = this.automation.settingsFor(id.serverName, id.characterName);
+        s.requests.party.invite = false;
         s.requests.party.autoAccept = true;
         s.requests.party.acceptManager = true;
         s.requests.party.allowedNames = uniqueNames(s.requests.party.allowedNames, [leaderName]);
@@ -365,6 +366,7 @@ class FleetService {
         s.assistant.party.followDistance = policy.followDistance;
         s.assistant.party.assist = policy.assist;
         if (policy.assist) s.assistant.attack.selectionMode = 'leader';
+        else if (s.assistant.attack.selectionMode === 'leader') s.assistant.attack.selectionMode = 'automatic';
         const saved = await this.automation.save(id, account?.id || null, s);
         const r1 = await this.automation.pushSection(f.manager, f.player, saved, 'requests');
         const r2 = await this.automation.pushSection(f.manager, f.player, saved, 'assistant');
@@ -384,9 +386,15 @@ class FleetService {
       try {
         const ls = this.automation.settingsFor(leaderId.serverName, leaderId.characterName);
         ls.requests.party.invite = true;
-        ls.requests.party.inviteNames = uniqueNames(ls.requests.party.inviteNames, followerNames);
+        ls.requests.party.inviteNames = uniqueNames([], followerNames);
+        // Liderde eski takipçi ayarları (lider takip, lider hedefi) kalmasın -> otomatik kapat
+        ls.assistant.enabled = true;
+        ls.assistant.party.follow = false;
+        ls.assistant.party.assist = false;
+        if (ls.assistant.attack.selectionMode === 'leader') ls.assistant.attack.selectionMode = 'automatic';
         const saved = await this.automation.save(leaderId, account?.id || null, ls);
         const r1 = await this.automation.pushSection(leader.manager, leader.player, saved, 'requests');
+        const r2 = await this.automation.pushSection(leader.manager, leader.player, saved, 'assistant');
         if (opts.startBot) await this.access.execute(account, leader.manager, 'player.action', { name: leader.player, action: 'assistant.start', args: {} });
         const inLeaderParty = new Set((leaderLive.player.world?.party || []).map((pm) => String(pm.name || '').toLowerCase()));
         let invited = 0;
@@ -398,7 +406,7 @@ class FleetService {
             if (inv.ok) invited++;
           }
         }
-        results.unshift({ manager: leader.manager, player: leader.player, characterName: leaderName, role: 'leader', ok: !!r1.ok, error: r1.error, invited });
+        results.unshift({ manager: leader.manager, player: leader.player, characterName: leaderName, role: 'leader', ok: !!(r1.ok && r2.ok), error: r1.error || r2.error, invited });
       } catch (err) {
         results.unshift({ manager: leader.manager, player: leader.player, characterName: leaderName, role: 'leader', ok: false, error: err.message });
       }
@@ -424,35 +432,36 @@ class FleetService {
 
     for (const group of this.repo.groups()) {
       const policy = cleanPolicy(group.policy);
-      if (!policy.assist || !policy.crossManagerAssist || !group.leaderKey) continue;
+      if ((!policy.assist && !policy.follow) || !group.leaderKey) continue;
       const [leaderManager, leaderPlayer] = group.leaderKey.split('\n');
       if (leaderManager !== managerName) continue;
       const leader = byName.get(leaderPlayer);
       if (!leader || leader.stage !== 'InGame') continue;
       const lw = leader.world || {};
       const t = lw.target;
-      const targetId = t && t.id > 0 && (!t.hpKnown || t.hp > 0) ? Number(t.id) : -1;
+      const relayTarget = policy.assist && policy.crossManagerAssist && t && t.id > 0 && (!t.hpKnown || t.hp > 0) ? Number(t.id) : -1;
+      const leaderOnTrip = Boolean(lw.services?.trip?.active || lw.services?.active);
 
       for (const m of group.members || []) {
         const fKey = memberKey(m.manager, m.player);
         if (fKey === group.leaderKey) continue;
-        // Aynı Manager içi zaten m_peerTarget ile sıfır gecikmeli çalışır; farklı Manager'lara Web köprüsü aktarır
+        // Aynı Manager içi zaten m_peerTarget / m_peerTrip ile sıfır gecikmeli çalışır; farklı Manager'lara Web köprüsü aktarır
         if (m.manager === leaderManager) continue;
         const live = this.livePlayer(m.manager, m.player);
         if (!live.managerOnline || !live.player || live.player.stage !== 'InGame') continue;
         if (lw.zone && live.player.world?.zone && live.player.world.zone !== lw.zone) continue;
 
         const prev = this.relayedTargets.get(fKey);
-        const changed = !prev || prev.targetId !== targetId;
-        const keepAlive = targetId > 0 && prev && now - prev.at >= 3500;
+        const changed = !prev || prev.targetId !== relayTarget || prev.onTrip !== leaderOnTrip;
+        const keepAlive = (relayTarget > 0 || leaderOnTrip) && prev && now - prev.at >= 3500;
         if (!changed && !keepAlive) continue;
         if (!changed && prev && now - prev.at < 400) continue;
 
-        this.relayedTargets.set(fKey, { targetId, at: now });
+        this.relayedTargets.set(fKey, { targetId: relayTarget, onTrip: leaderOnTrip, at: now });
         this.hub.sendCommand(m.manager, 'player.action', {
           name: m.player,
           action: 'assistant.leaderTarget',
-          args: { targetId, ttlMs: 8000 },
+          args: { targetId: relayTarget, onTrip: leaderOnTrip, ttlMs: 8000 },
         }).catch(() => {});
       }
     }

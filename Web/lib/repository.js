@@ -36,7 +36,8 @@ const SCHEMAS = {
   },
   proxies: {
     id: ['id'], name: ['name'], type: ['type'], host: ['host'], port: ['port', 'int'], username: ['username'], password: ['password'],
-    maxUses: ['max_uses', 'int'], enabled: ['enabled', 'bool'], note: ['note'], warpConfig: ['warp_config', 'jsonobj'], createdAt: ['created_at', 'date'],
+    maxUses: ['max_uses', 'int'], enabled: ['enabled', 'bool'], note: ['note'], warpConfig: ['warp_config', 'jsonobj'],
+    archived: ['archived', 'bool'], archivedAt: ['archived_at', 'intnull'], archivedReason: ['archived_reason'], createdAt: ['created_at', 'date'],
   },
   manager_builds: {
     id: ['id'], fileName: ['file_name'], label: ['label'], size: ['size', 'int'], builtAt: ['built_at', 'date'], createdAt: ['created_at', 'date'],

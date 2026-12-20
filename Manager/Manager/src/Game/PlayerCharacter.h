@@ -173,6 +173,18 @@ public:
     void SetPeerTargetLookup(std::function<int32(const std::string& characterName)> lookup) { m_peerTarget = std::move(lookup); }
     // Aynı Manager'daki parti üyelerinin uzak (görüş dışı, aynı bölge) konumu
     void SetPeerPosLookup(std::function<std::optional<Position>(const std::string& characterName, uint16 zone)> lookup) { m_peerPos = std::move(lookup); }
+    // Aynı Manager'daki parti liderinin hizmet gezisi (satış/tamir/ikmal/banka) durumu
+    void SetPeerTripLookup(std::function<bool(const std::string& characterName)> lookup) { m_peerTrip = std::move(lookup); }
+    bool IsOnServiceTrip() const { return m_publicTripActive.load(); }
+    // Aynı Manager'daki karakterler arası 0ms atomik kutu kilidi (çift loot / boş kutu ban koruması)
+    struct PeerLootCoord
+    {
+        std::function<bool(uint16 zone, uint32 bundleId, uint32 selfId)> tryClaim;
+        std::function<void(uint16 zone, uint32 bundleId, uint32 selfId)> release;
+        std::function<void(uint16 zone, uint32 bundleId)> retire;
+        std::function<bool(uint16 zone, uint32 bundleId)> isRetired;
+    };
+    void SetPeerLootCoord(PeerLootCoord coord) { m_peerLoot = std::move(coord); }
     // Aynı Manager'da bu adla oyunda bir karakter var mı (parti davetini kabul)
     void SetPeerCheck(std::function<bool(const std::string& characterName)> check) { m_isPeer = std::move(check); }
     int32 PublicTarget() const { return m_publicTarget; }
@@ -642,10 +654,15 @@ private:
         bool sitting = false;
         int32 externalLeaderTarget = -1;
         int64_t externalLeaderTargetUntil = 0;
+        bool externalLeaderOnTrip = false;
+        int64_t externalLeaderOnTripUntil = 0;
     } m_combat;
     // Aynı Manager'daki karakterlerin hedefi (parti lideri modu): karakter adı -> hedef kimliği
     std::function<int32(const std::string&)> m_peerTarget;
     std::function<std::optional<Position>(const std::string&, uint16)> m_peerPos;
+    std::function<bool(const std::string&)> m_peerTrip;
+    std::atomic<bool> m_publicTripActive{false};
+    PeerLootCoord m_peerLoot;
     std::function<bool(const std::string&)> m_isPeer;
     std::atomic<int32> m_publicTarget{-1};
     Assistant m_assistant;

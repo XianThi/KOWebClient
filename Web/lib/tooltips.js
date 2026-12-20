@@ -204,6 +204,18 @@ class Tooltips {
         if (m) exts.set(Number(m[1]), new Map(readTable(db, name, COLUMNS.itemExt, EXT_FIELDS).map((e) => [e.dwID, e])));
       }
       const skills = new Map(readTable(db, 'Skill_Magic_Main_us', COLUMNS.skillMain, SKILL_FIELDS).map((s) => [s.dwID, s]));
+      const t4Table = names.get('skill_magic_4');
+      if (t4Table) {
+        const st4 = db.prepare(`SELECT c000, c001 FROM "${t4Table}"`);
+        st4.setReturnArrays(true);
+        for (const [id, bt] of st4.all()) { const sk = skills.get(Number(id)); if (sk) sk.buffType = Number(bt) || 0; }
+      }
+      const t3Table = names.get('skill_magic_3');
+      if (t3Table) {
+        const st3 = db.prepare(`SELECT c000, c003, c004 FROM "${t3Table}"`);
+        st3.setReturnArrays(true);
+        for (const [id, sd, dd] of st3.all()) { const sk = skills.get(Number(id)); if (sk) { sk.healAmount = Number(sd) || 0; sk.hotAmount = Number(dd) || 0; } }
+      }
       const stmt = db.prepare('SELECT dwID, szText FROM Texts_us');
       stmt.setReturnArrays(true);
       const texts = new Map(stmt.all());
@@ -388,6 +400,9 @@ class Tooltips {
             recast_time: Number(v.cooldown) || 0,
             primary_skill_type: Number(v.type1) || 0,
             valid_distance: Number(v.range) || 0,
+            buffType: Number(skillsJson.t4?.[k]?.buff_type) || 0,
+            healAmount: Number(skillsJson.t3?.[k]?.start_damage) || 0,
+            hotAmount: Number(skillsJson.t3?.[k]?.dura_damage) || 0,
           });
           skillsCount++;
         }
@@ -663,7 +678,7 @@ class Tooltips {
         const res = s.icon_resource_id;
         list.push({
           id: s.dwID, name: s.szName, level: s.iNeedLevel, mp: s.iExhaustMSP, target: s.iTarget,
-          cast: s.cast_time / 10, recast: s.recast_time / 10, type: s.primary_skill_type, range: s.valid_distance,
+          cast: s.cast_time / 10, recast: s.recast_time / 10, type: s.primary_skill_type, range: s.valid_distance, buffType: Number(s.buffType) || 0, healAmount: Number(s.healAmount) || 0, hotAmount: Number(s.hotAmount) || 0,
           emote: s.consumed_item_id === EMOTICON_ITEM, // ifade (Wink, Cold, ...): buff listelerinde gösterilmez
           tree: Math.floor((s.dwID % 1000) / 100), // 0 temel, 5-7 meslek ağaçları, 8 usta
           icon: this.iconUrl('skill', `T_skillicon_${pad(res % 100, 2)}_${Math.floor(res / 100)}.png`),

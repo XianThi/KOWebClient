@@ -1,4 +1,5 @@
 'use strict';
+const { STAT_TEMPLATES, SKILL_TEMPLATES } = require('./build-templates');
 
 // REST API: Manager komutları ve yönetim (oyun hesapları, sunucular, karakter eşleştirmeleri, proxyler).
 // Hesapsız çalışır: giriş, panel hesabı, üyelik ve paket yoktur; tüm istekler yerel yönetici kimliğiyle yapılır.
@@ -122,6 +123,9 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
       uses: access.proxyUses(proxy.id),
       characters: repo.characters().filter((c) => c.proxyId === proxy.id).length,
       lastTest: proxy.lastTest || null,
+      archived: !!proxy.archived,
+      archivedAt: proxy.archivedAt || null,
+      archivedReason: proxy.archivedReason || '',
       createdAt: proxy.createdAt,
     };
   }
@@ -302,7 +306,7 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
     const characterName = player.info?.characterName;
     const serverName = String(player?.info?.zone || '').split(' / ')[0].trim();
     if (player.stage !== 'InGame' || !characterName || !serverName) throw new HttpError(409, 'Karakter oyunda değil');
-    return { serverName, characterName, ownerId: null };
+    return { serverName, characterName, ownerId: null, player };
   }
 
   // Eşya kuralı değişince karakter oyundaysa Manager'a da gönderilir
@@ -338,7 +342,19 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
     const result = section === 'loot'
       ? await automation.pushLoot(managerName, playerName, who)
       : await automation.pushSection(managerName, playerName, settings, section);
+    if (section === 'assistant' && settings.assistant?.autoPoints?.enabled && who.player) {
+      automation.syncAutoPoints(managerName, who.player, false).catch(() => {});
+    }
     return { settings, applied: !!result.ok, error: result.ok ? null : result.error };
+  });
+
+  route('GET', '/api/build-templates', 'user', () => ({ stats: STAT_TEMPLATES, skills: SKILL_TEMPLATES }));
+
+  route('POST', '/api/automation/apply-points', 'user', async ({ account, body }) => {
+    requireGameControl(account);
+    const managerName = String(body.manager || ''), playerName = String(body.player || '');
+    const who = liveIdentity(account, managerName, playerName);
+    return automation.syncAutoPoints(managerName, who.player, true);
   });
 
   // ---- İlerleme: görev / başarım / unvan / dönüşüm verisi (Data.db)
@@ -544,7 +560,7 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
 
   route('GET', '/api/proxies', 'user', ({ account }) => {
     if (!access.can(account, 'proxy.use')) return [];
-    return repo.proxies().filter((p) => p.enabled).map((p) => publicProxy(p, access.proxyUses(p.id)));
+    return repo.proxies().filter((p) => p.enabled && !p.archived).map((p) => publicProxy(p, access.proxyUses(p.id)));
   });
 
   // ---- Filo / Parti Grupları
@@ -1552,20 +1568,67 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
     const proxy = repo.findProxy(params.id);
     if (!proxy) throw new HttpError(404, 'Proxy bulunamadı');
     const result = await runProxyTest(proxy, testTarget(body));
-    await repo.updateProxy(proxy.id, { lastTest: result });
-    return proxyAdminView(proxy);
+    const patch = { lastTest: result };
+    if (result.ok && proxy.archived) {
+      patch.archived = false;
+      patch.archivedAt = null;
+      patch.archivedReason = '';
+      patch.enabled = true;
+    }
+    const updated = await repo.updateProxy(proxy.id, patch);
+    return proxyAdminView(updated);
   });
 
   route('POST', '/api/admin/proxies/test-all', 'admin', async ({ body }) => {
     const target = testTarget(body);
-    const queue = [...repo.proxies()];
+    const includeArchived = body?.includeArchived === true;
+    const autoArchiveFailed = body?.autoArchiveFailed !== false;
+    const queue = repo.proxies().filter((p) => includeArchived || !p.archived);
     const worker = async () => {
       for (let proxy = queue.shift(); proxy; proxy = queue.shift()) {
-        await repo.updateProxy(proxy.id, { lastTest: await runProxyTest(proxy, target) });
+        const result = await runProxyTest(proxy, target);
+        const patch = { lastTest: result };
+        if (result.ok) {
+          patch.archived = false;
+          patch.archivedAt = null;
+          patch.archivedReason = '';
+          patch.enabled = true;
+        } else if (autoArchiveFailed) {
+          patch.archived = true;
+          patch.archivedAt = Date.now();
+          patch.archivedReason = String(result.error || 'Toplu test başarısız').slice(0, 200);
+          patch.enabled = false;
+        }
+        await repo.updateProxy(proxy.id, patch);
       }
     };
     await Promise.all(Array.from({ length: 10 }, worker));
     return repo.proxies().map(proxyAdminView);
+  });
+
+  route('POST', '/api/admin/proxies/:id/archive', 'admin', async ({ params, body }) => {
+    const proxy = repo.findProxy(params.id);
+    if (!proxy) throw new HttpError(404, 'Proxy bulunamadı');
+    if (proxy.type === 'warp' && warp) await warp.stop(proxy.id).catch(() => {});
+    const updated = await repo.updateProxy(proxy.id, {
+      enabled: false,
+      archived: true,
+      archivedAt: Date.now(),
+      archivedReason: String(body?.reason || 'Manuel arşivlendi').slice(0, 200),
+    });
+    return proxyAdminView(updated);
+  });
+
+  route('POST', '/api/admin/proxies/:id/unarchive', 'admin', async ({ params }) => {
+    const proxy = repo.findProxy(params.id);
+    if (!proxy) throw new HttpError(404, 'Proxy bulunamadı');
+    const updated = await repo.updateProxy(proxy.id, {
+      enabled: true,
+      archived: false,
+      archivedAt: null,
+      archivedReason: '',
+    });
+    return proxyAdminView(updated);
   });
 
   // ---- Admin: Manager süreçleri

@@ -74,7 +74,7 @@
         const used = new Set(state.characters.filter((c) => c.gameAccountId && c.id !== character?.id).map((c) => c.gameAccountId));
         form.gameAccountId.innerHTML = '<option value="">Oyun hesabı yok</option>' + state.gameAccounts.filter((g) => !g.archived || g.id === character?.gameAccountId).map((g) => `<option value="${escapeHtml(g.id)}"
           ${g.id === character?.gameAccountId ? 'selected' : ''} ${used.has(g.id) ? 'disabled' : ''}>${escapeHtml(g.account)}${g.label ? ` · ${escapeHtml(g.label)}` : ''}${used.has(g.id) ? ' (eşleştirilmiş)' : ''}</option>`).join('');
-        form.proxyId.innerHTML = options(state.proxies, (p) => `${p.name} · ${p.type}`, character?.proxyId, 'Proxy yok');
+        form.proxyId.innerHTML = options(state.proxies.filter((p) => (!p.archived && p.enabled) || p.id === character?.proxyId), (p) => `${p.name} · ${p.type}`, character?.proxyId, 'Proxy yok');
         form.name.value = character?.name || '';
         form.note.value = character?.note || '';
         form.querySelector('[data-bulk]').hidden = !!character;

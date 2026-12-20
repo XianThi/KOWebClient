@@ -29,7 +29,10 @@
   function matches(p) {
     const query = $('proxySearch').value.trim().toLowerCase();
     if (query && ![p.name, p.host, String(p.port), p.username, p.note].some((v) => String(v || '').toLowerCase().includes(query))) return false;
-    switch ($('proxyFilter').value) {
+    const f = $('proxyFilter').value;
+    if (f === 'archived') return !!p.archived;
+    if (p.archived) return false;
+    switch (f) {
       case 'enabled': return p.enabled;
       case 'disabled': return !p.enabled;
       case 'ok': return p.lastTest?.ok === true;
@@ -46,6 +49,10 @@
   }
 
   function statusCell(p) {
+    if (p.archived) {
+      const reason = p.archivedReason ? `<div class="small text-err">${escapeHtml(p.archivedReason)}</div>` : '';
+      return `<span class="badge badge-err">Arşiv</span>${reason}`;
+    }
     const base = p.enabled ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge">Pasif</span>';
     if (p.type !== 'warp') return base;
     const ws = p.warpStatus || { state: 'stopped' };
@@ -69,11 +76,13 @@
   }
 
   function render() {
-    const enabled = proxies.filter((p) => p.enabled).length;
+    const archivedCount = proxies.filter((p) => p.archived).length;
+    const activeTotal = proxies.length - archivedCount;
+    const enabled = proxies.filter((p) => p.enabled && !p.archived).length;
     const inUse = proxies.reduce((sum, p) => sum + p.uses, 0);
-    const warpCount = proxies.filter((p) => p.type === 'warp').length;
+    const warpCount = proxies.filter((p) => p.type === 'warp' && !p.archived).length;
     const warpSummary = warpCount ? ` · ${warpOverview.runningCount || 0}/${warpCount} WARP açık` : '';
-    $('proxySummary').textContent = `(${proxies.length} kayıt · ${enabled} aktif · ${inUse} kullanımda${warpSummary})`;
+    $('proxySummary').textContent = `(${activeTotal} kayıt · ${enabled} aktif · ${archivedCount} arşiv · ${inUse} kullanımda${warpSummary})`;
 
     const rows = proxies.filter(matches);
     $('proxyRows').innerHTML = rows.map((p) => {
@@ -103,7 +112,10 @@
           ${warpActions}
           <button class="btn btn-sm" data-action="test">Test</button>
           <button class="btn btn-sm" data-action="edit">Düzenle</button>
-          <button class="btn btn-sm" data-action="toggle">${p.enabled ? 'Pasifleştir' : 'Aktifleştir'}</button>
+          ${p.archived
+            ? '<button class="btn btn-sm btn-primary" data-action="unarchive">Arşivden Çıkar</button>'
+            : `<button class="btn btn-sm" data-action="toggle">${p.enabled ? 'Pasifleştir' : 'Aktifleştir'}</button>
+               <button class="btn btn-sm" data-action="archive">Arşivle</button>`}
           <button class="btn btn-sm btn-danger" data-action="delete">Sil</button>
         </td>
       </tr>`;
@@ -243,6 +255,14 @@
         case 'toggle':
           await api('PUT', `/api/admin/proxies/${proxy.id}`, { enabled: !proxy.enabled });
           break;
+        case 'archive':
+          await api('POST', `/api/admin/proxies/${proxy.id}/archive`, { reason: 'Manuel arşivlendi' });
+          toast('Proxy arşivlendi');
+          break;
+        case 'unarchive':
+          await api('POST', `/api/admin/proxies/${proxy.id}/unarchive`, {});
+          toast('Proxy arşivden çıkarıldı');
+          break;
         case 'delete':
           if (!(await KO.confirm(`${proxy.name} silinsin mi?${proxy.characters ? ` ${proxy.characters} karakterin varsayılan proxy'si kaldırılır.` : ''}`, { title: 'Proxy sil', confirmText: 'Sil', danger: true }))) return;
           await api('DELETE', `/api/admin/proxies/${proxy.id}`);
@@ -301,10 +321,11 @@
     button.disabled = true;
     button.textContent = 'Test ediliyor...';
     try {
-      proxies = await api('POST', '/api/admin/proxies/test-all', { url });
+      proxies = await api('POST', '/api/admin/proxies/test-all', { url, autoArchiveFailed: true });
       render();
-      const ok = proxies.filter((p) => p.lastTest?.ok).length;
-      toast(`${ok} / ${proxies.length} proxy çalışıyor`);
+      const ok = proxies.filter((p) => !p.archived && p.lastTest?.ok).length;
+      const arch = proxies.filter((p) => p.archived).length;
+      toast(`${ok} proxy başarılı · ${arch} başarısız proxy arşivde`);
     } catch (err) {
       toast(err.message, true);
     } finally {

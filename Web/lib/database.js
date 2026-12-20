@@ -49,6 +49,9 @@ CREATE TABLE IF NOT EXISTS proxies (
   last_test_error TEXT NULL,
   last_test_target TEXT NULL,
   last_test_at INTEGER NULL,
+  archived INTEGER NOT NULL DEFAULT 0,
+  archived_at INTEGER NULL,
+  archived_reason TEXT NOT NULL DEFAULT '',
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -328,6 +331,10 @@ function openDatabase(file) {
       db.exec('PRAGMA foreign_keys = ON;');
     }
   }
+  const pxColsAfter = new Set(db.prepare('PRAGMA table_info(proxies)').all().map((c) => c.name));
+  if (!pxColsAfter.has('archived')) db.exec('ALTER TABLE proxies ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
+  if (!pxColsAfter.has('archived_at')) db.exec('ALTER TABLE proxies ADD COLUMN archived_at INTEGER NULL');
+  if (!pxColsAfter.has('archived_reason')) db.exec("ALTER TABLE proxies ADD COLUMN archived_reason TEXT NOT NULL DEFAULT ''");
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
   return db;
 }

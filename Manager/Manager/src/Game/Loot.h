@@ -115,6 +115,8 @@ public:
     bool Apply(Packet& packet, const WorldState& world, CharacterState& self, int64_t now, LootEvent& event, std::string* error);
     void Expire(int64_t now);
     void Clear() { m_bundles.clear(); }
+    // Parti üyesi bir eşyayı aldığında kutudan düşer; kutu boşaldıysa true döner
+    bool RemoveItem(uint32 bundleId, uint32 itemId);
 
     std::map<uint32, LootBundle>& Bundles() { return m_bundles; }
     const std::map<uint32, LootBundle>& Bundles() const { return m_bundles; }

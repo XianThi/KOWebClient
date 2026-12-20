@@ -425,12 +425,19 @@ void PlayerCharacter::TickAssistant(int64_t now)
                 m.pos = *peerPos;
             }
         }
-        if (m.leader && m.id != m_world.selfId && m_peerTarget)
-            context.leaderTarget = m_peerTarget(member.name);
+        if (m.leader && m.id != m_world.selfId)
+        {
+            if (m_peerTarget)
+                context.leaderTarget = m_peerTarget(member.name);
+            if (m_peerTrip && m_peerTrip(member.name))
+                context.leaderOnTrip = true;
+        }
         context.party.push_back(std::move(m));
     }
     if (context.leaderTarget <= 0 && m_combat.externalLeaderTarget > 0 && now <= m_combat.externalLeaderTargetUntil)
         context.leaderTarget = m_combat.externalLeaderTarget;
+    if (!context.leaderOnTrip && m_combat.externalLeaderOnTrip && now <= m_combat.externalLeaderOnTripUntil)
+        context.leaderOnTrip = true;
     context.bestHealSkill = [this, now]() {
         // Sınıfın kullanılabilir en güçlü dosta iyileştirmesi (3. tür, pozitif etki)
         uint32 best = 0;
@@ -756,9 +763,15 @@ nlohmann::json PlayerCharacter::ActionAssistantLeaderTarget(const nlohmann::json
 {
     const int32 targetId = args.value("targetId", -1);
     const int64_t ttlMs = std::clamp<int64_t>(args.value("ttlMs", 8000), 1000, 30000);
+    const int64_t now = SteadyMs();
     m_combat.externalLeaderTarget = targetId;
-    m_combat.externalLeaderTargetUntil = targetId > 0 ? SteadyMs() + ttlMs : 0;
-    return {{"targetId", m_combat.externalLeaderTarget}};
+    m_combat.externalLeaderTargetUntil = targetId > 0 ? now + ttlMs : 0;
+    if (args.contains("onTrip"))
+    {
+        m_combat.externalLeaderOnTrip = args.value("onTrip", false);
+        m_combat.externalLeaderOnTripUntil = m_combat.externalLeaderOnTrip ? now + ttlMs : 0;
+    }
+    return {{"targetId", m_combat.externalLeaderTarget}, {"onTrip", m_combat.externalLeaderOnTrip}};
 }
 
 // Buff iptali (istemcide buff ikonuna çift tık): 31 06 [skill u32][self i32][self i32][0 x6 i32] (eski ebApp NativeBuffs)

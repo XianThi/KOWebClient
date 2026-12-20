@@ -1194,7 +1194,7 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
   const pickerTab = {};
   function skillPicker(path, filter) {
     const chosen = get(path) || [];
-    const ids = path.endsWith('buffs') ? chosen.map((b) => b.skillId) : chosen;
+    const ids = chosen.map((b) => Number(b?.skillId ?? b)).filter((n) => Number.isFinite(n) && n > 0);
     const list = state.skills.filter(filter);
     if (!list.length) return '<div class="muted small">Skill listesi yükleniyor…</div>';
     const trees = [...new Set(list.map((s) => s.tree))].sort((a, b) => a - b);
@@ -1366,7 +1366,7 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
         const tabs = `<div class="cp-tabs small cp-subtabs">${ASSIST_TABS.map(([k, label]) =>
           `<button type="button" data-subtab="${k}" class="${k === sub ? 'active' : ''}">${label}</button>`).join('')}</div>`;
         // Buff: hedefi kendi ya da parti olan 4. tür skill'ler (partiye atılabilen buff kendine de atılır)
-        const buffSkill = (k) => k.type === 4 && !k.emote && [1, 2, 3, 4, 36].includes(k.target);
+        const buffSkill = (k) => k.type === 4 && !k.emote && [1, 2, 3, 4, 6, 36].includes(k.target);
         // Kendine: buff'lar ve kendine / dosta atılan iyileştirme (3. tür) skill'leri
         const selfSkill = (k) => buffSkill(k) || ((k.type === 3 || k.type === 5) && [1, 2, 3, 4, 36].includes(k.target));
         const groundSkill = (k) => [10, 11, 12, 16].includes(k.target) && k.type !== 4;
@@ -1403,7 +1403,7 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
               <td><input type="number" data-path="assistant.buffs.${i}.threshold" data-num min="1" max="100" value="${b.threshold ?? 50}" style="width:60px"></td>
               <td><input type="number" data-path="assistant.buffs.${i}.intervalSeconds" data-num min="1" max="3600" value="${b.intervalSeconds ?? 60}" style="width:70px"></td></tr>`).join('')}</table>`;
         };
-        const partyBuff = (k) => k.type === 4 && !k.emote && [2, 3, 4, 36].includes(k.target);
+        const partyBuff = (k) => k.type === 4 && !k.emote && [2, 3, 4, 6, 36].includes(k.target);
         let body = '';
         if (sub === 'general') body = `
           <fieldset><legend>Genel</legend>
@@ -1680,6 +1680,34 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
                 <button class="cp-btn cp-mini" data-tree="${t}" ${(pt.skill || 0) > 0 ? '' : 'disabled'}>+</button></div>`).join('')}
             </div>
           </fieldset>
+          <fieldset><legend>Otomatik Stat & Skill Şablonu</legend>
+            ${(() => {
+              const ap = s.assistant?.autoPoints || {};
+              const base = (state.classId || 0) % 100;
+              const job = [1, 5, 6].includes(base) ? 'warrior' : [2, 7, 8].includes(base) ? 'rogue' : [3, 9, 10].includes(base) ? 'mage' : [4, 11, 12].includes(base) ? 'priest' : '';
+              const bt = state.buildTemplates || { stats: [], skills: [] };
+              const sortForJob = (list) => [...list].sort((a, b) => (a.job === job ? -1 : 1) - (b.job === job ? -1 : 1));
+              const statOpts = [['', '— Seçilmedi —'], ...sortForJob(bt.stats || []).map((t) => [t.id, (t.job === job ? '★ ' : '') + t.name]), ['custom', 'Özel (elle hedef gir)']];
+              const skillOpts = [['', '— Seçilmedi —'], ...sortForJob(bt.skills || []).map((t) => [t.id, (t.job === job ? '★ ' : '') + t.name]), ['custom', 'Özel (elle hedef gir)']];
+              const statDesc = (bt.stats || []).find((t) => t.id === ap.statTemplate)?.desc || '';
+              const skillDesc = (bt.skills || []).find((t) => t.id === ap.skillTemplate)?.desc || '';
+              return `<div class="cp-grid">${check('assistant.autoPoints.enabled', 'Seviye atlayınca otomatik dağıt')}
+                ${check('assistant.autoPoints.statEnabled', 'Stat puanlarını dağıt')}
+                ${check('assistant.autoPoints.skillEnabled', 'Skill puanlarını dağıt')}</div>
+                <div class="cp-grid" style="margin-top:6px">
+                  ${select('assistant.autoPoints.statTemplate', 'Stat Şablonu', statOpts)}
+                  ${select('assistant.autoPoints.skillTemplate', 'Skill Şablonu', skillOpts)}
+                </div>
+                ${statDesc ? `<div class="muted small">Stat: ${escapeHtml(statDesc)}</div>` : ''}
+                ${skillDesc ? `<div class="muted small">Skill: ${escapeHtml(skillDesc)}</div>` : ''}
+                ${ap.statTemplate === 'custom' ? `<div style="margin-top:6px">${text('assistant.autoPoints.statCustom', 'Özel Stat Hedefi (ör: STR:255, HP:255)')}</div>` : ''}
+                ${ap.skillTemplate === 'custom' ? `<div style="margin-top:6px">${text('assistant.autoPoints.skillCustom', 'Özel Skill Hedefi (5/6/7/8, ör: 6:60, 5:45, 8:20)')}</div>` : ''}
+                <div class="cp-actions" style="margin-top:8px">
+                  <button type="button" class="cp-btn" data-apply-points="1">⚡ Şablonu Şimdi Dağıt</button>
+                </div>
+                <div class="muted small" style="margin-top:4px">Stat ve Skill şablonları birbirinden bağımsız seçilebilir. Değişiklik sonrası Kaydet'e basın; otomatik dağıtım açıkken her seviye atlayışında uygulanır.</div>`;
+            })()}
+          </fieldset>
           <fieldset${isKo1298() ? ' hidden' : ''}><legend>Genie</legend>
             <div class="muted small">Puan: ${w.genie?.points >= 0 ? w.genie.points : '?'} · ${w.genie?.active ? 'çalışıyor' : 'kapalı'}</div>
             <div class="cp-actions"><button class="cp-btn" data-genie="start">Başlat</button><button class="cp-btn" data-genie="stop">Durdur</button>
@@ -1791,17 +1819,19 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
       const path = skill.closest('[data-skills]').dataset.skills;
       const id = Number(skill.dataset.skill);
       const list = [...(get(path) || [])];
-      if (path.endsWith('buffs')) {
-        const i = list.findIndex((b) => b.skillId === id);
+      if (path === 'assistant.buffs') {
+        const i = list.findIndex((b) => Number(b?.skillId ?? b) === id);
         if (i >= 0) list.splice(i, 1);
         else {
           // İyileştirme (3. tür) kendine satırı HP eşiğiyle başlar; buff'lar bitince yeniden atılır
-          const heal = path === 'assistant.buffs' && state.skills.find((k) => k.id === id)?.type === 3;
+          const heal = state.skills.find((k) => k.id === id)?.type === 3;
           list.push(heal ? { skillId: id, enabled: true, mode: 'hp', threshold: 60 } : { skillId: id, enabled: true });
         }
       } else {
-        const i = list.indexOf(id);
-        if (i >= 0) list.splice(i, 1); else list.push(id);
+        const normalized = list.map((b) => Number(b?.skillId ?? b)).filter((n) => Number.isFinite(n) && n > 0);
+        const i = normalized.indexOf(id);
+        if (i >= 0) normalized.splice(i, 1); else normalized.push(id);
+        list.splice(0, list.length, ...normalized);
       }
       set(path, list);
       renderSettings();
@@ -1867,6 +1897,25 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
       const kind = fillBtn.dataset.autofill;
       const openSkills = (state.skills || []).filter((s) => !s.emote && unlocked(s));
       const byStrength = (a, b) => ((b.tree >= 5 ? 1 : 0) - (a.tree >= 5 ? 1 : 0)) || ((b.level || 0) - (a.level || 0)) || ((b.mp || 0) - (a.mp || 0)) || (b.id - a.id);
+      const dedupeBuffType = (list) => {
+        const seen = new Set();
+        return list.filter((s) => {
+          const bt = Number(s.buffType || 0);
+          if (!bt) return true;
+          if (seen.has(bt)) return false;
+          seen.add(bt);
+          return true;
+        });
+      };
+      const byBestHeal = (a, b) => {
+        const aInst = (a.healAmount || 0) > 0 ? 1 : 0;
+        const bInst = (b.healAmount || 0) > 0 ? 1 : 0;
+        if (bInst !== aInst) return bInst - aInst;
+        if ((b.healAmount || 0) !== (a.healAmount || 0)) return (b.healAmount || 0) - (a.healAmount || 0);
+        if ((b.hotAmount || 0) !== (a.hotAmount || 0)) return (b.hotAmount || 0) - (a.hotAmount || 0);
+        return byStrength(a, b);
+      };
+      const isHeal = (s) => s.type === 3 && ((s.healAmount || 0) > 0 || (s.hotAmount || 0) > 0 || ((s.healAmount || 0) === 0 && (s.hotAmount || 0) === 0));
       const ground = (s) => [10, 11, 12, 16].includes(s.target);
       if (kind === 'attack') {
         const incAoe = !!get('assistant.autoSkills.includeAoe');
@@ -1876,25 +1925,25 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
         set('assistant.attack.skillIds', ids);
         toast(`${ids.length} açık atak skill dolduruldu (Kaydet ile uygulayın)`);
       } else if (kind === 'debuff') {
-        const ids = openSkills.filter((s) => s.type === 4 && (s.target === 7 || ground(s))).sort(byStrength).slice(0, 6).map((s) => s.id);
+        const ids = dedupeBuffType(openSkills.filter((s) => s.type === 4 && (s.target === 7 || ground(s))).sort(byStrength)).slice(0, 6).map((s) => s.id);
         if (!ids.length) return toast('Açık DB/debuff skill bulunamadı', true);
         set('assistant.attack.debuffSkillIds', ids);
         toast(`${ids.length} açık DB skill dolduruldu (Kaydet ile uygulayın)`);
       } else if (kind === 'buffs') {
-        const ids = openSkills.filter((s) => s.type === 4 && [1, 2, 6].includes(s.target)).sort(byStrength).slice(0, 6).map((s) => s.id);
+        const ids = dedupeBuffType(openSkills.filter((s) => s.type === 4 && [1, 2, 3, 4, 6, 36].includes(s.target)).sort(byStrength)).slice(0, 6).map((s) => s.id);
         if (!ids.length) return toast('Açık buff skill bulunamadı', true);
         const cur = get('assistant.buffs') || [];
-        const byId = new Map(cur.map((b) => [b.skillId, b]));
+        const byId = new Map(cur.map((b) => [Number(b?.skillId ?? b), b]));
         set('assistant.buffs', ids.map((id) => byId.get(id) || { skillId: id, enabled: true, mode: 'buff', threshold: 70, intervalSeconds: 60 }));
         toast(`${ids.length} açık buff dolduruldu (Kaydet ile uygulayın)`);
       } else if (kind === 'partyBuffs') {
-        const ids = openSkills.filter((s) => s.type === 4 && [2, 3, 6].includes(s.target)).sort(byStrength).slice(0, 6).map((s) => s.id);
+        const ids = dedupeBuffType(openSkills.filter((s) => s.type === 4 && [2, 3, 4, 6, 36].includes(s.target)).sort(byStrength)).slice(0, 6).map((s) => s.id);
         if (!ids.length) return toast('Açık parti buff skill bulunamadı', true);
         set('assistant.party.buffs', ids);
         toast(`${ids.length} açık parti buff dolduruldu (Kaydet ile uygulayın)`);
       } else if (kind === 'partyHeal') {
-        const single = openSkills.filter((s) => s.type === 3 && [2, 3].includes(s.target)).sort(byStrength)[0];
-        const grp = openSkills.filter((s) => s.type === 3 && [6, 13, 15].includes(s.target)).sort(byStrength)[0];
+        const single = openSkills.filter((s) => isHeal(s) && [2, 3].includes(s.target)).sort(byBestHeal)[0];
+        const grp = openSkills.filter((s) => isHeal(s) && [6, 13, 15].includes(s.target)).sort(byBestHeal)[0];
         const hasCure = openSkills.some((s) => s.type === 5);
         if (!single && !grp && !hasCure) return toast('Açık Heal / Cure skill bulunamadı', true);
         if (single) set('assistant.party.healSkill', single.id);
@@ -1912,6 +1961,22 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
       else if (tool.dataset.tree) await action('skill.addPoint', { tree: Number(tool.dataset.tree) });
       else if (tool.dataset.genie) await action('genie', { mode: tool.dataset.genie });
       else if (tool.dataset.mining) await action('mining', { mode: tool.dataset.mining });
+      return;
+    }
+    const applyPts = e.target.closest('[data-apply-points]');
+    if (applyPts) {
+      try {
+        if (state.dirtySections.has('assistant')) await save();
+        const r = await api('POST', '/api/automation/apply-points', { manager: managerName, player: playerName });
+        if (r?.applied) {
+          const parts = [];
+          for (const st of r.stats || []) parts.push(`+${st.count} ${st.name}`);
+          for (const sk of r.skills || []) parts.push(`+${sk.count} ${treeName(sk.tree)}`);
+          toast(`Puanlar dağıtıldı: ${parts.join(', ')}`);
+        } else {
+          toast('Dağıtılacak uygun puan yok (şablon seçili ve boş puan olmalı)', true);
+        }
+      } catch (err) { toast(err.message, true); }
       return;
     }
     const upgBtn = e.target.closest('[data-upgrade]');
@@ -2513,6 +2578,7 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
   const me = await KO.init('live');
   state.admin = me?.role === 'admin';
   try { state.gameData = await api('GET', '/api/gamedata'); } catch { state.gameData = {}; }
+  try { state.buildTemplates = await api('GET', '/api/build-templates'); } catch { state.buildTemplates = { stats: [], skills: [] }; }
   const socket = KO.socket({
     onMessage: handleMessage,
     onState: (online) => {

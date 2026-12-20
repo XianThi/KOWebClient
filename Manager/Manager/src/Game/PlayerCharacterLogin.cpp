@@ -328,10 +328,19 @@ void PlayerCharacter::SelectServer(const std::string& rejectNote)
             }
         }
         note = std::format("Hesaptaki sunucu/kanal listede yok: {} / {}", s.serverName, s.channelName);
-        LOG_WARN("[{}] {}; seçim isteniyor", GetName(), note);
     }
 
-    // İlişkilendirilmemiş hesap: liste Web'e gösterilir, seçim beklenir.
+    // Listede tek sunucu varsa kullanıcıyı bekletmeden otomatik seç; çoklu sunucuda seçim sun
+    if (servers.size() == 1)
+    {
+        LOG_INFO("[{}] Tek sunucu var ({} / {}), otomatik seçiliyor", GetName(), ServerFamily(servers[0]), servers[0].name);
+        ConnectToServer(servers[0]);
+        return;
+    }
+    if (!note.empty())
+        LOG_WARN("[{}] {}; seçim isteniyor", GetName(), note);
+
+    // Çoklu sunucu ve eşleşme yok: liste Web'e gösterilir, seçim beklenir.
     nlohmann::json list = nlohmann::json::array();
     for (size_t i = 0; i < servers.size(); ++i)
     {

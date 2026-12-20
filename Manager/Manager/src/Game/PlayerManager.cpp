@@ -47,6 +47,55 @@ std::shared_ptr<PlayerCharacter> PlayerManager::Add(const std::string& name, std
         }
         return std::nullopt;
     });
+    player->SetPeerTripLookup([this](const std::string& characterName) -> bool {
+        for (const auto& other : All())
+            if (other->GetStage() == PlayerStage::InGame && other->GetInfo().characterName == characterName)
+                return other->IsOnServiceTrip();
+        return false;
+    });
+    // Aynı Manager'daki karakterler arası anlık atomik kutu kilidi (chat gecikmesi olmadan çift/boş kutu engeli)
+    auto steadyMs = []() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    };
+    auto bundleKey = [](uint16 zone, uint32 bundleId) -> uint64_t {
+        return (uint64_t(zone) << 32) | uint64_t(bundleId);
+    };
+    PlayerCharacter::PeerLootCoord lootCoord;
+    lootCoord.tryClaim = [this, steadyMs, bundleKey](uint16 zone, uint32 bundleId, uint32 selfId) -> bool {
+        const int64_t now = steadyMs();
+        std::lock_guard<std::mutex> lock(m_lootMutex);
+        if (m_bundleLocks.size() > 256)
+            std::erase_if(m_bundleLocks, [&](const auto& e) { return now > e.second.until; });
+        const uint64_t key = bundleKey(zone, bundleId);
+        auto it = m_bundleLocks.find(key);
+        if (it != m_bundleLocks.end() && now <= it->second.until)
+        {
+            if (it->second.retired)
+                return false;
+            if (it->second.owner != 0 && it->second.owner != selfId)
+                return false;
+        }
+        m_bundleLocks[key] = {selfId, now + 15000, false};
+        return true;
+    };
+    lootCoord.release = [this, bundleKey](uint16 zone, uint32 bundleId, uint32 selfId) {
+        std::lock_guard<std::mutex> lock(m_lootMutex);
+        auto it = m_bundleLocks.find(bundleKey(zone, bundleId));
+        if (it != m_bundleLocks.end() && !it->second.retired && it->second.owner == selfId)
+            m_bundleLocks.erase(it);
+    };
+    lootCoord.retire = [this, steadyMs, bundleKey](uint16 zone, uint32 bundleId) {
+        const int64_t now = steadyMs();
+        std::lock_guard<std::mutex> lock(m_lootMutex);
+        m_bundleLocks[bundleKey(zone, bundleId)] = {0, now + 120000, true};
+    };
+    lootCoord.isRetired = [this, steadyMs, bundleKey](uint16 zone, uint32 bundleId) -> bool {
+        const int64_t now = steadyMs();
+        std::lock_guard<std::mutex> lock(m_lootMutex);
+        auto it = m_bundleLocks.find(bundleKey(zone, bundleId));
+        return it != m_bundleLocks.end() && it->second.retired && now <= it->second.until;
+    };
+    player->SetPeerLootCoord(std::move(lootCoord));
     player->SetPeerCheck([this](const std::string& characterName) {
         for (const auto& other : All())
             if (other->GetInfo().characterName == characterName)

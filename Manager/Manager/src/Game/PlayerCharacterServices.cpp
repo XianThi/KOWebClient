@@ -120,17 +120,50 @@ void PlayerCharacter::RecvLoot(Packet& packet)
         PushItemGains(totalsBefore);
         if (m_state.coins > coinsBefore)
             PushScene("coins", int32(m_world.selfId), 0, int64_t(m_state.coins) - coinsBefore);
+        if (event.bundleId)
+        {
+            auto it = m_loot.Bundles().find(event.bundleId);
+            if (it == m_loot.Bundles().end() || it->second.slotsLeft == 0)
+            {
+                if (m_peerLoot.retire)
+                    m_peerLoot.retire(m_world.zone, event.bundleId);
+                QueuePartyLoot("@KOL1", event.bundleId);
+            }
+        }
         RefreshInfo();
     }
     else if (event.kind == Kind::Opened)
     {
         m_lootRun.openedAt = now;
+        // Kutu açıldı ama içi boşsa (başkası/parti üyesi almış) anında emekliye ayır, bir daha dokunma!
+        auto it = m_loot.Bundles().find(event.bundleId);
+        if (it != m_loot.Bundles().end() && it->second.slotsLeft == 0)
+        {
+            m_loot.Retire(event.bundleId);
+            if (m_peerLoot.retire)
+                m_peerLoot.retire(m_world.zone, event.bundleId);
+            QueuePartyLoot("@KOL1", event.bundleId);
+            if (m_lootRun.bundle == event.bundleId)
+                m_lootRun.bundle = 0;
+        }
     }
-    // 1298: Parti üyesi başka bir kutudan eşya aldıysa (0x26 result=3/4) o kutuya boşuna yürüme
-    if (m_world.isKo1298 && event.kind == Kind::TakeFailed && (event.status == 3 || event.status == 4)
-        && event.bundleId && event.bundleId != m_lootRun.bundle)
+    // 1298: Parti üyesi herhangi bir kutudan eşya aldıysa (0x26 result=3/4) — kendi açık kutumuz dahil — güncelle/boşaldıysa hemen bırak!
+    if (m_world.isKo1298 && event.kind == Kind::TakeFailed && (event.status == 3 || event.status == 4) && event.bundleId)
     {
-        m_loot.Retire(event.bundleId);
+        const bool emptyNow = (event.itemId == 0) || m_loot.RemoveItem(event.bundleId, event.itemId);
+        if (emptyNow)
+        {
+            m_loot.Retire(event.bundleId);
+            if (m_peerLoot.retire)
+                m_peerLoot.retire(m_world.zone, event.bundleId);
+            if (m_lootRun.bundle == event.bundleId)
+            {
+                if (m_motion.owner == "loot")
+                    StopMoving(true, "kutu parti üyesi tarafından alındı");
+                m_lootRun.bundle = 0;
+                m_lootRun.waiting = false;
+            }
+        }
     }
     if (!m_lootRun.waiting)
         return;
@@ -141,12 +174,30 @@ void PlayerCharacter::RecvLoot(Packet& packet)
     if (event.kind == Kind::OpenFailed)
     {
         if (m_world.isKo1298 && event.status == 6)
-            m_lootRun.cooldownUntil = now + 2000; // OPEN_TOO_FAST koruması
-        m_loot.Failed(m_lootRun.bundle, now, 2000);
+        {
+            // OPEN_TOO_FAST: 2 sn soğuma sonrası tekrar denenebilir
+            m_lootRun.cooldownUntil = now + 2000;
+            m_loot.Failed(m_lootRun.bundle, now, 2000);
+        }
+        else
+        {
+            // Boş / kaybolmuş / başkasına ait kutu: ASLA tekrar açmayı deneme (ban koruması)!
+            const uint32 deadId = m_lootRun.bundle;
+            m_loot.Retire(deadId);
+            if (m_peerLoot.retire)
+                m_peerLoot.retire(m_world.zone, deadId);
+            QueuePartyLoot("@KOL1", deadId);
+            m_lootRun.bundle = 0;
+        }
     }
     else if (event.kind == Kind::TakeFailed)
     {
-        m_loot.Retire(m_lootRun.bundle); // alınamayan kutu yeniden denenmez (başkasının / kilitli / çanta dolu)
+        const uint32 deadId = m_lootRun.bundle;
+        m_loot.Retire(deadId); // alınamayan kutu yeniden denenmez (başkasının / boş / kilitli / çanta dolu)
+        if (m_peerLoot.retire && event.status != 7) // 7 = sadece bizim çanta dolu, başkası alabilir
+            m_peerLoot.retire(m_world.zone, deadId);
+        else if (m_peerLoot.release)
+            m_peerLoot.release(m_world.zone, deadId, m_world.selfId);
         m_lootRun.bundle = 0;
     }
 }
@@ -217,26 +268,41 @@ void PlayerCharacter::TickLoot(int64_t now)
 
     // Kutu seçimi: açık kutu bitene kadar, yoksa en yakın uygun kutu
     auto& bundles = m_loot.Bundles();
+    if (m_lootRun.bundle && m_peerLoot.isRetired && m_peerLoot.isRetired(m_world.zone, m_lootRun.bundle))
+    {
+        if (m_motion.owner == "loot")
+            StopMoving(true, "kutu başka karakterce alındı");
+        m_loot.Retire(m_lootRun.bundle);
+        m_lootRun.bundle = 0;
+    }
     auto current = bundles.find(m_lootRun.bundle);
     if (current == bundles.end())
     {
         m_lootRun.bundle = 0;
-        float nearest = m_lootSettings.radius;
+        std::vector<std::pair<float, uint32>> candidates;
         for (auto& [id, b] : bundles)
         {
             if (!b.slotsLeft || b.attempts >= LootTracker::kMaxAttempts || b.retryAt > now)
                 continue;
+            if (m_peerLoot.isRetired && m_peerLoot.isRetired(m_world.zone, id))
+                continue; // aynı Manager'daki başka karakter bu kutuyu zaten bitirdi/boş buldu
             if (m_lootSettings.farmAreaOnly && m_assistant.Running() && !m_assistant.InFarmArea(b.pos))
                 continue;
             if (m_lootSettings.partySync)
                 if (auto c = m_partyLoot.claims.find(id); c != m_partyLoot.claims.end() && c->second.owner != m_world.selfId && c->second.until > now)
                     continue; // başka parti üyesi gidiyor
             const float d = Flat(b.pos, m_world.pos);
-            if (d <= nearest)
-            {
-                nearest = d;
-                m_lootRun.bundle = id;
-            }
+            if (d <= m_lootSettings.radius)
+                candidates.emplace_back(d, id);
+        }
+        std::sort(candidates.begin(), candidates.end());
+        for (const auto& [d, id] : candidates)
+        {
+            // Aynı Manager'da atomik 0ms kilit: iki karakter aynı kutuya asla yönlenemez
+            if (m_peerLoot.tryClaim && !m_peerLoot.tryClaim(m_world.zone, id, m_world.selfId))
+                continue;
+            m_lootRun.bundle = id;
+            break;
         }
         current = bundles.find(m_lootRun.bundle);
         if (current == bundles.end())
@@ -266,6 +332,8 @@ void PlayerCharacter::TickLoot(int64_t now)
             if (IsMoving() && m_motion.owner == "loot")
                 StopMoving(true, "loot takılma");
             QueuePartyLoot("@KOR1", bundle.id);
+            if (m_peerLoot.release)
+                m_peerLoot.release(m_world.zone, bundle.id, m_world.selfId);
             m_loot.Failed(bundle.id, now, 15000);
             m_lootRun.bundle = 0;
             m_lootRun.walkBundle = 0;
@@ -473,6 +541,7 @@ bool PlayerCharacter::StartTrip(std::vector<std::string> legs, const std::string
         return false;
     m_trip = {};
     m_trip.active = true;
+    m_publicTripActive.store(true);
     m_trip.legs = std::move(legs);
     // Dönüş noktası: asistan çalışıyorsa farm merkezi, değilse gezinin başladığı yer
     m_trip.returnTo = m_assistant.Running() ? m_assistant.Center() : m_world.pos;
@@ -504,6 +573,7 @@ void PlayerCharacter::FinishTrip(const std::string& status, bool attention)
     if (m_motion.owner == "services")
         StopMoving(true, "hizmet gezisi bitti");
     m_trip.active = false;
+    m_publicTripActive.store(false);
     m_trip.status = status;
     m_trip.attention = attention;
     (attention ? LOG_WARN("[{}] Hizmet gezisi durdu: {}", GetName(), status) : LOG_INFO("[{}] Hizmet gezisi: {}", GetName(), status));
@@ -532,8 +602,25 @@ bool PlayerCharacter::SellCandidate(const ItemSlot& item) const
         return false;
     if (std::any_of(m_services.supply.items.begin(), m_services.supply.items.end(), [&](const SupplyItem& s) { return s.itemId == item.id; }))
         return false;
+    // Asistanda seçili HP/MP iksirleri her zaman korunur
+    const auto& ap = m_assistant.Profile();
+    if ((ap.hp.itemId && ap.hp.itemId == item.id) || (ap.mp.itemId && ap.mp.itemId == item.id))
+        return false;
     const ItemMeta meta = LookupItem(item.id, m_world.isKo1298);
-    return meta.known && meta.sellPrice > 0;
+    if (!meta.known || meta.sellPrice <= 0)
+        return false;
+    // Sarf malzemeleri (HP/MP potları, ok, kurt) ve 1298 pot/scroll grupları "korunanlar dışında sat" ile asla satılmaz
+    if (meta.consumable != ConsumableKind::None)
+        return false;
+    const auto& gd = GameData::Get(m_world.isKo1298);
+    if (gd.itemSkills.contains(item.id))
+        return false; // Skill/buff tükettiği eşya (pot, ts, prayer, vb.)
+    if (const auto* basic = gd.FindItemBasic(item.id))
+    {
+        if (basic->sellGroup == 253 || basic->sellGroup == 254)
+            return false; // 1298 potçu (253) ve upgrade/enchant scroll (254)
+    }
+    return true;
 }
 
 void PlayerCharacter::BuildTripOps()

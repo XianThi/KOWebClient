@@ -44,4 +44,13 @@ private:
 
     mutable std::mutex m_mutex;
     std::map<std::string, std::shared_ptr<PlayerCharacter>> m_players;
+
+    struct BundleLock
+    {
+        uint32 owner = 0;
+        int64_t until = 0;
+        bool retired = false;
+    };
+    mutable std::mutex m_lootMutex;
+    std::unordered_map<uint64_t, BundleLock> m_bundleLocks;
 };
