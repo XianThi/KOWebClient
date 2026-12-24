@@ -88,7 +88,7 @@ function requireHost(value, label) {
   return host;
 }
 
-function createApi({ config, repo, access, hub, processes, gameData, tooltips, automation, fleet, templates, triggers, bosses, banWatcher, registration, progressData, clanMarksDir, bakesDir, navigationBlocks, warp }) {
+function createApi({ config, repo, access, hub, processes, gameData, tooltips, automation, fleet, groupTrade, templates, triggers, bosses, banWatcher, registration, progressData, clanMarksDir, bakesDir, navigationBlocks, warp }) {
   // ---------------------------------------------------------------- Yerel kimlik
 
   // Hesapsız çalışma: veritabanında hesap tutulmaz, giriş istenmez. Yetki katmanı (access) bu sabit yönetici
@@ -193,6 +193,7 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
       if (other && other.id !== existing?.id) throw new HttpError(409, HWID_TAKEN);
       out.hwid = hwid;
     }
+    if (body.useragent !== undefined || !existing) out.useragent = String(body.useragent ?? '').trim().slice(0, 300);
     if (body.label !== undefined || !existing) out.label = String(body.label ?? '').trim().slice(0, 64);
     if (body.description !== undefined || !existing) out.description = String(body.description ?? '').trim().slice(0, 500);
     // İlişkilendirme (boş: girişte liste gösterilip sorulur)
@@ -590,6 +591,38 @@ function createApi({ config, repo, access, hub, processes, gameData, tooltips, a
 
   route('POST', '/api/groups/:id/setup-party', 'user', fleetCall(({ account, params, body }) =>
     fleet.setupParty(account, params.id, body || {})));
+
+  route('POST', '/api/groups/:id/trade', 'user', fleetCall(async ({ params, body }) => {
+    if (!groupTrade) throw new HttpError(503, 'Takas servisi hazır değil');
+    const group = repo.findGroup(params.id);
+    if (!group) throw new HttpError(404, 'Grup bulunamadı');
+    const fromKey = String(body?.fromKey || ''), toKey = String(body?.toKey || '');
+    const [fMgr, fPl] = fromKey.split('\n');
+    const [tMgr, tPl] = toKey.split('\n');
+    if (!fMgr || !fPl || !tMgr || !tPl) throw new HttpError(400, 'Gönderen ve alıcı seçilmeli');
+    const items = [];
+    if (body?.slot !== undefined && body?.slot !== null && body?.slot !== '') {
+      items.push({ slot: Number(body.slot), count: Number(body.count) || 0 });
+    }
+    return groupTrade.transfer({
+      groupId: group.id,
+      from: { manager: fMgr, player: fPl },
+      to: { manager: tMgr, player: tPl },
+      coins: Number(body?.coins) || 0,
+      items,
+      mode: body?.mode === 'inplace' ? 'inplace' : 'town',
+      auto: false,
+    });
+  }));
+
+  route('POST', '/api/groups/:id/balance-noah', 'user', fleetCall(({ params, body }) => {
+    if (!groupTrade) throw new HttpError(503, 'Takas servisi hazır değil');
+    return groupTrade.balanceGroupNoah(params.id, { ...(body || {}), auto: false });
+  }));
+
+  route('GET', '/api/groups/:id/trade-history', 'user', ({ params }) => ({
+    history: groupTrade ? groupTrade.recentHistory(params.id) : [],
+  }));
 
   route('POST', '/api/fleet/command', 'user', fleetCall(({ account, body }) =>
     fleet.runBatch(account, body || {})));

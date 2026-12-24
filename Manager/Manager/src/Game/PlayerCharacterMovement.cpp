@@ -88,6 +88,13 @@ void PlayerCharacter::EnsureNavigation()
 
 void PlayerCharacter::MoveTo(const Position& target, std::string owner, MoveDone done)
 {
+    if (m_world.dead || (m_state.maxHp > 0 && m_state.hp <= 0))
+    {
+        StopMoving(false, "ölü");
+        if (done)
+            done(false, "ölü");
+        return;
+    }
     StopMoving(false, {}); // yeni hedef: dur paketi gönderilmeden rota değişir (istemcide de yeniden hedefleme)
     if (m_combat.sitting)
     {

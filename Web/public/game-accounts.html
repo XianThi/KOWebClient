@@ -119,6 +119,7 @@
               <th>Şifre</th>
               <th>HWID</th>
               <th>Sunucu / Kanal / Karakter</th>
+              <th>Eşleştirme (Manager / Sunucu / Proxy)</th>
               <th>Açıklama</th>
               <th>Durum</th>
               <th>Eklenme</th>
@@ -153,8 +154,7 @@
     <div class="hint">Biçim: 8-4-4-16 hex (0-9, a-f), toplam 35 karakter.</div>
     <label class="field">User-Agent
       <span class="input-with-btn">
-        <input name="useragent" class="ep" required maxlength="128" spellcheck="false" autocomplete="off"
-          pattern="^[\w\-\.\+\/]+$" title="Geçerli bir User-Agent stringi">
+        <input name="useragent" class="ep" maxlength="300" spellcheck="false" autocomplete="off" placeholder="Opsiyonel User-Agent">
         <button type="button" class="btn btn-sm" data-new-useragent title="Yeni rastgele User-Agent üret">↻
           Yenile</button>
       </span>
@@ -173,6 +173,16 @@
     <label class="check"><input name="isActive" type="checkbox" checked> Aktif</label>
   </template>
 
+  <template id="pairTpl">
+    <label class="field">Karakter Adı (Manager içi)<input name="name" required maxlength="64" autocomplete="off"></label>
+    <div class="row-2">
+      <label class="field">Sunucu<select name="serverId" required></select></label>
+      <label class="field">Proxy<select name="proxyId"></select></label>
+    </div>
+    <label class="field">Manager (opsiyonel — seçilirse bağlanır)<select name="manager"></select></label>
+    <label class="check"><input name="loadNow" type="checkbox" checked> Manager seçiliyse hemen yükle (player.add)</label>
+  </template>
+
   <div id="toast" class="toast" hidden></div>
   <script src="common.js"></script>
   <script>
@@ -180,6 +190,25 @@
     (async () => {
       const { $, escapeHtml, api, toast, formatDate } = KO;
       let accounts = [];
+      let characters = [];
+      let servers = [];
+      let proxies = [];
+      let managers = [];
+      function findPairing(g) {
+        return characters.find((c) => c.gameAccountId === g.id && !c.archived)
+          || characters.find((c) => c.gameAccountId === g.id)
+          || characters.find((c) => !c.archived && (c.name || "").toLowerCase() === (g.account || "").toLowerCase());
+      }
+      function pairingHtml(g) {
+        const ch = findPairing(g);
+        if (!ch) return '<span class="muted small">Eşleşmemiş</span>';
+        const srv = servers.find((x) => x.id === ch.serverId)?.name || 'Sunucu?';
+        const prx = ch.proxyId ? (proxies.find((x) => x.id === ch.proxyId)?.name || 'Proxy?') : 'Doğrudan';
+        const mgr = ch.manager
+          ? `<a href="/character.html?manager=${encodeURIComponent(ch.manager)}&player=${encodeURIComponent(ch.name)}" class="badge badge-ok" title="Karakter panelini aç">${escapeHtml(ch.manager)}</a>`
+          : '<span class="badge">Manager yok</span>';
+        return `<div>${mgr}</div><div class="muted small">${escapeHtml(srv)} · ${escapeHtml(prx)}</div>`;
+      }
       let archiveView = false;
       const revealed = new Set();
 
@@ -233,10 +262,12 @@
               <button class="btn btn-sm" data-action="reveal">${revealed.has(g.id) ? 'Gizle' : 'Göster'}</button></td>
             <td class="ep nowrap">${escapeHtml(g.hwid)}</td>
             <td class="small">${binding(g)}</td>
+            <td class="small">${pairingHtml(g)}</td>
             <td class="small">${g.archived && g.archivedReason ? `<div style="color:#f87171">${escapeHtml(g.archivedReason)}</div>` : ''}${escapeHtml(g.description) || (!g.archivedReason ? '<span class="muted">-</span>' : '')}</td>
             <td>${g.archived ? '<span class="badge" style="background:rgba(239,68,68,.2);color:#f87171">Banlı / Arşiv</span>' : (g.isActive ? '<span class="badge badge-ok">Aktif</span>' : '<span class="badge">Pasif</span>')}</td>
             <td class="small">${g.archived && g.archivedAt ? formatDate(g.archivedAt) : formatDate(g.createdAt)}</td>
             <td class="actions">
+              ${!g.archived ? '<button class="btn btn-sm btn-primary" data-action="pair">Eşleştir</button>' : ''}
               <button class="btn btn-sm" data-action="edit">Düzenle</button>
               ${g.archived
                 ? '<button class="btn btn-sm btn-primary" data-action="unarchive">Arşivden Çıkar</button>'
@@ -245,12 +276,63 @@
               <button class="btn btn-sm btn-danger" data-action="delete">Sil</button>
             </td>
           </tr>`).join('')
-          || `<tr><td colspan="8" class="muted">${archiveView ? 'Arşivde (banlı) hesap yok.' : (accounts.length ? 'Aramaya uyan hesap yok.' : 'Henüz hesap eklenmedi.')}</td></tr>`;
+          || `<tr><td colspan="9" class="muted">${archiveView ? 'Arşivde (banlı) hesap yok.' : (accounts.length ? 'Aramaya uyan hesap yok.' : 'Henüz hesap eklenmedi.')}</td></tr>`;
       }
 
       async function load() {
-        accounts = await api('GET', '/api/admin/game-accounts');
+        const [acc, ch, srv, prx, mgr] = await Promise.all([
+          api('GET', '/api/admin/game-accounts'),
+          api('GET', '/api/admin/characters').catch(() => []),
+          api('GET', '/api/admin/servers').catch(() => []),
+          api('GET', '/api/admin/proxies').catch(() => []),
+          api('GET', '/api/managers').catch(() => []),
+        ]);
+        accounts = acc;
+        characters = Array.isArray(ch) ? ch : [];
+        servers = Array.isArray(srv) ? srv : [];
+        proxies = (Array.isArray(prx) ? prx : []).filter((x) => !x.archived);
+        managers = Array.isArray(mgr) ? mgr : [];
         render();
+      }
+
+      function openPairModal(account) {
+        const existing = findPairing(account);
+        return KO.modal({
+          title: `Eşleştir · ${account.account}`,
+          template: 'pairTpl',
+          onOpen(form) {
+            form.name.value = existing?.name || account.characterName || account.account;
+            form.serverId.innerHTML = servers.map((sv) => `<option value="${escapeHtml(sv.id)}">${escapeHtml(sv.name)}</option>`).join('') || '<option value="">Sunucu yok</option>';
+            if (existing?.serverId) form.serverId.value = existing.serverId;
+            else if (account.serverName) {
+              const matchSrv = servers.find((sv) => sv.name.toLowerCase() === account.serverName.toLowerCase());
+              if (matchSrv) form.serverId.value = matchSrv.id;
+            }
+            form.proxyId.innerHTML = '<option value="">Doğrudan (Proxy yok)</option>' + proxies.map((px) => `<option value="${escapeHtml(px.id)}">${escapeHtml(px.name)}${px.enabled ? '' : ' (pasif)'}</option>`).join('');
+            form.proxyId.value = existing?.proxyId || '';
+            form.manager.innerHTML = '<option value="">— Seçilmedi —</option>' + managers.map((m) => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}${m.online ? '' : ' (çevrimdışı)'}</option>`).join('');
+            form.manager.value = existing?.manager || '';
+          },
+          async onSubmit(form) {
+            const name = form.name.value.trim();
+            const serverId = form.serverId.value;
+            const proxyId = form.proxyId.value || null;
+            const mgr = form.manager.value || '';
+            if (!name || !serverId) throw new Error('Karakter adı ve sunucu zorunlu');
+            let ch;
+            if (existing) {
+              ch = await api('PUT', `/api/admin/characters/${existing.id}`, { name, serverId, proxyId, gameAccountId: account.id });
+            } else {
+              ch = await api('POST', '/api/admin/characters', { name, serverId, proxyId, gameAccountId: account.id, accountId: null });
+            }
+            if (mgr && form.loadNow.checked && ch.manager !== mgr) {
+              try {
+                await api('POST', `/api/managers/${encodeURIComponent(mgr)}/command`, { command: 'player.add', args: { name: ch.name, characterId: ch.id } });
+              } catch (err) { toast(`Eşleşti ama Manager yüklemesi başarısız: ${err.message}`, true); }
+            }
+            toast('Karakter eşleştirmesi kaydedildi');
+          },
+        }).then((r) => (r === null ? null : load()));
       }
 
       function openModal(account) {
@@ -262,6 +344,8 @@
             form.password.value = account?.password || '';
             form.hwid.value = account?.hwid || '';
             if (!account) newHwid(form); // yeni kayıtta açılışta bir kez üretilir
+            form.useragent.value = account?.useragent || "";
+            if (!account) newUserAgent(form);
             form.label.value = account?.label || '';
             form.description.value = account?.description || '';
             form.serverName.value = account?.serverName || '';
@@ -282,6 +366,7 @@
               account: form.account.value,
               password: form.password.value,
               hwid: form.hwid.value,
+              useragent: form.useragent.value.trim(),
               label: form.label.value,
               description: form.description.value,
               serverName: form.serverName.value,
@@ -317,6 +402,8 @@
             case 'reveal':
               if (revealed.has(account.id)) revealed.delete(account.id); else revealed.add(account.id);
               return render();
+            case 'pair':
+              return openPairModal(account);
             case 'edit':
               return openModal(account);
             case 'toggle':

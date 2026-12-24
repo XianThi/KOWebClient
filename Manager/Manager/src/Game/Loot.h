@@ -108,7 +108,7 @@ struct LootEvent
 class LootTracker
 {
 public:
-    static constexpr int64_t kLifetimeMs = 120000;
+    static constexpr int64_t kLifetimeMs = 50000; // Sunucu kutu ömrü ~60 sn; süresi dolmuş kutuya 0x24 atılmaz
     static constexpr int kMaxAttempts = 3;
 
     // 0x23 / 0x24 / 0x26; envanter ve Noah CharacterState'e işlenir. Okunamayan pakette false + error.

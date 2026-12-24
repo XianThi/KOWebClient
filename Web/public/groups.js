@@ -139,7 +139,11 @@
       ? (m.dead ? 'badge-err' : 'badge-ok')
       : (m.stage === 'Offline' ? '' : 'badge-warn');
     const stageText = m.dead ? 'Ölü' : m.stage;
-    const posText = m.position ? `${Math.round(m.position.x)}, ${Math.round(m.position.z)}` : '—';
+    const px = Array.isArray(m.position) ? m.position[0] : m.position?.x;
+    const pz = Array.isArray(m.position) ? m.position[2] : m.position?.z;
+    const posText = Number.isFinite(Number(px)) && Number.isFinite(Number(pz))
+      ? `${Math.round(Number(px))}, ${Math.round(Number(pz))}`
+      : '—';
     const zoneText = m.zoneName || (m.zone != null ? `Zone ${m.zone}` : '—');
     const partyBadge = m.inParty
       ? (m.isPartyLeader
@@ -172,10 +176,35 @@
       <td class="hp-mp">
         ${m.maxHp ? `<div class="hp">HP ${formatNumber(m.hp)} / ${formatNumber(m.maxHp)}</div>
                      <div class="mp">MP ${formatNumber(m.mp)} / ${formatNumber(m.maxMp)}</div>` : '<span class="muted">—</span>'}
+        ${m.stage === 'InGame' ? `<div class="muted small" style="color:var(--gold-bright)">${formatNumber(m.gold || 0)} Noah</div>` : ''}
       </td>
       <td>${partyBadge}</td>
       <td>${botBadge}${targetText}${runBadge}</td>
     </tr>`;
+  }
+
+  function renderTradeControls(g) {
+    const fromSel = $('tradeFrom'), toSel = $('tradeTo'), modeSel = $('tradeMode');
+    if (!fromSel || !toSel) return;
+    const online = (g.members || []).filter((m) => m.stage === 'InGame');
+    const prevFrom = fromSel.value, prevTo = toSel.value;
+    if (!online.length) {
+      fromSel.innerHTML = '<option value="">Oyunda üye yok</option>';
+      toSel.innerHTML = '<option value="">Oyunda üye yok</option>';
+      return;
+    }
+    const byRich = [...online].sort((a, b) => (b.gold || 0) - (a.gold || 0));
+    const byPoor = [...online].sort((a, b) => (a.gold || 0) - (b.gold || 0));
+    const opts = (list) => list.map((m) => `<option value="${escapeHtml(m.key)}">${escapeHtml(m.characterName)} · ${formatNumber(m.gold || 0)} Noah</option>`).join('');
+    fromSel.innerHTML = opts(byRich);
+    toSel.innerHTML = opts(byPoor);
+    if (prevFrom && [...fromSel.options].some((o) => o.value === prevFrom)) fromSel.value = prevFrom;
+    if (prevTo && [...toSel.options].some((o) => o.value === prevTo)) toSel.value = prevTo;
+    else if (toSel.value === fromSel.value && byPoor.length > 1) toSel.value = byPoor.find((m) => m.key !== fromSel.value)?.key || toSel.value;
+    if (modeSel && modeSel.dataset.gid !== g.id) {
+      modeSel.value = g.policy?.autoNoah?.mode === 'inplace' ? 'inplace' : 'town';
+      modeSel.dataset.gid = g.id;
+    }
   }
 
   function render() {
@@ -199,6 +228,9 @@
     }
     pills.push(`<span class="badge">Kademeli Gecikme: ${p.staggerMs ?? 500} ms</span>`);
     pills.push(`<span class="badge">Restart Kurtarma: ${p.recoveryTimeoutSec ?? 60}s${p.autoRejoinOnRestart ? ' · Oto-Parti' : ''}</span>`);
+    if (p.autoNoah?.enabled) {
+      pills.push(`<span class="badge badge-gold">Oto Noah: ${p.autoNoah.mode === 'inplace' ? 'Yerinde' : 'Kasaba'} (&lt;${formatNumber(p.autoNoah.minGold)} → ${formatNumber(p.autoNoah.targetGold)})</span>`);
+    }
     $('gPolicyStrip').innerHTML = pills.join('');
 
     const staggerInput = $('batchStagger');
@@ -220,6 +252,7 @@
       ? g.members.map(renderMemberRow).join('')
       : '<tr><td colspan="9" class="muted" style="text-align:center;padding:24px">Bu grupta henüz üye yok. "Grubu Düzenle" ile karakter ekleyin.</td></tr>';
     renderSelectionInfo(g);
+    renderTradeControls(g);
   }
 
   function showResults(title, data) {
@@ -332,6 +365,35 @@
           Restart kurtarma süresi dolunca bu partiye otomatik geri dön
         </label>
       </fieldset>
+      <fieldset class="fieldset" style="margin-top:10px">
+        <legend>Otomatik Noah Dengeleme (Grup İçi Takas)</legend>
+        <label class="check">
+          <input type="checkbox" name="autoNoahEnabled" ${policy.autoNoah?.enabled ? 'checked' : ''}>
+          Noah'ı azalan üyelere zengin üyeden otomatik aktar
+        </label>
+        <div class="form-grid-3" style="margin-top:8px">
+          <label class="field">Takas Modu
+            <select name="autoNoahMode">
+              <option value="town" ${(policy.autoNoah?.mode || 'town') === 'town' ? 'selected' : ''}>Kasabada Güvenli (Town → Dön)</option>
+              <option value="inplace" ${policy.autoNoah?.mode === 'inplace' ? 'selected' : ''}>Yerinde Hızlı (HP ≥ %80, &lt;8m)</option>
+            </select>
+          </label>
+          <label class="field">Alt Eşik (Min Noah)
+            <input type="number" name="autoNoahMin" min="0" step="10000" value="${policy.autoNoah?.minGold ?? 50000}">
+          </label>
+          <label class="field">Hedef Noah
+            <input type="number" name="autoNoahTarget" min="1000" step="10000" value="${policy.autoNoah?.targetGold ?? 200000}">
+          </label>
+        </div>
+        <div class="form-grid-3" style="margin-top:8px">
+          <label class="field">Gönderen Koruma Eşiği
+            <input type="number" name="autoNoahReserve" min="0" step="10000" value="${policy.autoNoah?.donorReserve ?? 350000}">
+          </label>
+          <label class="field">Soğuma Süresi (sn)
+            <input type="number" name="autoNoahCooldown" min="15" max="3600" step="15" value="${policy.autoNoah?.cooldownSec ?? 90}">
+          </label>
+        </div>
+      </fieldset>
     `;
 
     const saved = await modal({
@@ -398,6 +460,14 @@
             staggerMs: Number(form.staggerMs.value) || 0,
             recoveryTimeoutSec: Number(form.recoveryTimeoutSec.value) || 60,
             autoRejoinOnRestart: form.autoRejoinOnRestart.checked,
+            autoNoah: {
+              enabled: form.autoNoahEnabled.checked,
+              mode: form.autoNoahMode.value === 'inplace' ? 'inplace' : 'town',
+              minGold: Number(form.autoNoahMin.value) || 0,
+              targetGold: Number(form.autoNoahTarget.value) || 200000,
+              donorReserve: Number(form.autoNoahReserve.value) || 350000,
+              cooldownSec: Number(form.autoNoahCooldown.value) || 90,
+            },
           },
         };
         if (existing) return api('PUT', `/api/groups/${encodeURIComponent(existing.id)}`, payload);
@@ -604,6 +674,50 @@
       toast(`"${res.templateName}" ${res.queued} karakter için kuyruğa alındı`, 'ok');
       await refresh(true);
     } catch (err) { toast(err.message, 'error'); }
+  });
+
+  document.querySelectorAll('[data-coin-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => { $('tradeCoins').value = btn.dataset.coinPreset; });
+  });
+
+  $('btnDoTrade')?.addEventListener('click', async () => {
+    const g = selectedGroup();
+    if (!g) return;
+    const fromKey = $('tradeFrom').value, toKey = $('tradeTo').value;
+    const mode = $('tradeMode').value || 'town';
+    const coins = Number($('tradeCoins').value) || 0;
+    const slotRaw = $('tradeSlot').value;
+    const count = Number($('tradeCount').value) || 0;
+    if (!fromKey || !toKey || fromKey === toKey) return toast('Farklı gönderen ve alıcı seçin', 'error');
+    if (coins <= 0 && slotRaw === '') return toast('Noah miktarı veya çanta yuvası girin', 'error');
+    setBusy(true);
+    try {
+      const res = await api('POST', `/api/groups/${encodeURIComponent(g.id)}/trade`, {
+        fromKey, toKey, coins, slot: slotRaw === '' ? undefined : Number(slotRaw), count, mode,
+      });
+      toast(res.message || 'Takas tamamlandı', 'ok');
+      if ($('tradeHistoryBox')) $('tradeHistoryBox').textContent = `Son işlem: ${res.message}`;
+      await refresh(true);
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally { setBusy(false); }
+  });
+
+  $('btnBalanceNoah')?.addEventListener('click', async () => {
+    const g = selectedGroup();
+    if (!g) return;
+    const mode = $('tradeMode')?.value || g.policy?.autoNoah?.mode || 'town';
+    setBusy(true);
+    try {
+      const res = await api('POST', `/api/groups/${encodeURIComponent(g.id)}/balance-noah`, { mode });
+      toast(res.message || 'Dengeleme tamamlandı', res.ok ? 'ok' : 'error');
+      if ($('tradeHistoryBox') && res.transfers?.length) {
+        $('tradeHistoryBox').textContent = res.transfers.map((t) => t.ok ? t.message : `Hata (${t.from}→${t.to}): ${t.error}`).join(' · ');
+      }
+      await refresh(true);
+    } catch (err) {
+      toast(err.message, 'error');
+    } finally { setBusy(false); }
   });
 
   await refresh(false);

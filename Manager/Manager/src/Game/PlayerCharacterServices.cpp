@@ -213,7 +213,9 @@ void PlayerCharacter::TickLoot(int64_t now)
     TickPartyLoot(now);
     // Oto kutu asistana bağlıdır: Aktif (destek işleri) ya da bot (saldırı) çalışırken toplanır
     const bool lootOn = m_lootSettings.enabled && (m_assistant.Active() || m_assistant.Running());
-    if (!lootOn || m_world.dead || m_trip.active || m_combat.castingSkill || m_lootRun.waiting || m_captcha.active)
+    const bool tradeBusy = m_trade.phase == "waiting_agree" || m_trade.phase == "incoming" || m_trade.phase == "open" || m_trade.phase == "decided";
+    const bool busyOther = m_gameClock.townDueAt != 0 || tradeBusy || m_npc.open || m_npc.waiting;
+    if (!lootOn || m_world.dead || m_trip.active || m_combat.castingSkill || m_lootRun.waiting || m_captcha.active || busyOther)
     {
         if (!lootOn || m_world.dead)
         {
@@ -245,7 +247,7 @@ void PlayerCharacter::TickLoot(int64_t now)
         if (exhausted > m_lootSettings.reLootThreshold)
         {
             for (auto& [id, b] : m_loot.Bundles())
-                if (b.attempts >= LootTracker::kMaxAttempts)
+                if (b.attempts >= LootTracker::kMaxAttempts && (now - b.seenAt) < 35000)
                     b.attempts = 0, b.retryAt = 0, b.opened = false;
             LOG_INFO("[{}] Re-Loot: {} kutu yeniden deneniyor", GetName(), exhausted);
         }
@@ -362,10 +364,11 @@ void PlayerCharacter::TickLoot(int64_t now)
     if (now < m_lootRun.settleUntil)
         return;
 
+    const int64_t jitter = int64_t((bundle.id * 2654435761u ^ uint32(now / 1000)) % 140u);
     if (!bundle.opened)
     {
-        if (m_world.isKo1298 && now - m_lootRun.lastOpenAt < 600)
-            return; // 1298: iki 0x24 arası en az 600ms
+        if (m_world.isKo1298 && now - m_lootRun.lastOpenAt < 660 + jitter)
+            return; // 1298: iki 0x24 arası 660-800ms doğal aralık
         m_lootRun.status = "kutu açılıyor";
         m_lootRun.lastOpenAt = now;
         SendGame(MakeBundleOpenPacket(bundle.id));
@@ -373,8 +376,8 @@ void PlayerCharacter::TickLoot(int64_t now)
         m_lootRun.waitUntil = now + kRequestTimeoutMs;
         return;
     }
-    if (m_world.isKo1298 && (now - m_lootRun.openedAt < 260 || now - m_lootRun.lastTakeAt < 220))
-        return; // 1298: açılıştan ilk eşyaya 260ms, eşyalar arası 220ms
+    if (m_world.isKo1298 && (now - m_lootRun.openedAt < 280 + jitter || now - m_lootRun.lastTakeAt < 240 + (jitter / 2)))
+        return; // 1298: açılıştan ilk eşyaya 280-420ms, eşyalar arası 240-310ms doğal aralık
     const bool roomFree = FreeSlots(m_state) > 0;
     for (size_t slot = 0; slot < bundle.items.size(); ++slot)
     {
@@ -539,6 +542,12 @@ bool PlayerCharacter::StartTrip(std::vector<std::string> legs, const std::string
 {
     if (legs.empty() || m_trip.active)
         return false;
+    if (m_lootRun.bundle && m_peerLoot.release)
+        m_peerLoot.release(m_world.zone, m_lootRun.bundle, m_world.selfId);
+    m_lootRun.bundle = 0;
+    m_lootRun.waiting = false;
+    m_lootRun.walkBundle = 0;
+    m_lootRun.status.clear();
     m_trip = {};
     m_trip.active = true;
     m_publicTripActive.store(true);
@@ -593,8 +602,20 @@ void PlayerCharacter::TripOpFailed(const std::string& error)
 
 bool PlayerCharacter::SellCandidate(const ItemSlot& item) const
 {
-    if (!Movable(item))
+    if (!Movable(item) || m_unsellableItems.contains(item.id))
         return false;
+    // Görev / takas-satış dışı bant (900000000+) ve satılamaz (saleType == 2, needRace kısıtlaması) eşyalar asla satılmaz
+    if ((item.id % 1000000000u) >= 900000000u)
+        return false;
+    const auto& gdCheck = GameData::Get(m_world.isKo1298);
+    if (const auto* bCheck = gdCheck.FindItemBasic(item.id))
+    {
+        if (bCheck->saleType == 2)
+            return false;
+        const int nr = bCheck->needRace;
+        if (nr == 20 || nr == 50 || nr == 70 || nr == 71 || nr == 73 || nr == 74 || nr == 76 || nr == 77)
+            return false;
+    }
     const std::string disposition = m_lootSettings.Disposition(item.id, m_world.isKo1298);
     if (disposition == "sell")
         return true;
@@ -1003,7 +1024,16 @@ void PlayerCharacter::RecvServicePacket(Packet& packet)
             const uint8 status = r.get<uint8>();
             if (status != 1)
             {
-                TripOpFailed(std::format("dükkan reddetti ({})", status == 0 && !r.empty() ? r.get<uint8>() : status));
+                const uint8 code = status == 0 && !r.empty() ? r.get<uint8>() : status;
+                if (current.kind == Kind::Sell && current.itemId)
+                {
+                    m_unsellableItems.insert(current.itemId);
+                    LOG_WARN("[{}] Satılamayan eşya atlandı (item={}, yuva={}, kod={})", GetName(), current.itemId, current.slot, code);
+                    m_trip.waiting = false;
+                    m_trip.ops.pop_front();
+                    return;
+                }
+                TripOpFailed(std::format("dükkan reddetti ({})", code));
                 return;
             }
             m_state.coins = r.get<uint32>();

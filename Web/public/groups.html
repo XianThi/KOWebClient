@@ -170,6 +170,37 @@
           <div id="groupDryBox" style="margin-top:10px" hidden></div>
         </div>
 
+        <div class="card">
+          <div class="card-head">
+            <h2>Grup İçi Takas &amp; Noah Aktarımı</h2>
+            <button id="btnBalanceNoah" class="btn btn-sm btn-primary" type="button" data-busy title="Gruptaki en zengin üyeden eşik altındaki üyelere tek tıkla Noah dağıtır">⚖️ Zenginden Fakire Dengele</button>
+          </div>
+          <div class="batch-groups">
+            <div class="batch-row">
+              <span class="batch-label">Taraflar</span>
+              <select id="tradeFrom" style="min-width:210px"></select>
+              <span class="muted">→</span>
+              <select id="tradeTo" style="min-width:210px"></select>
+              <select id="tradeMode" style="min-width:220px">
+                <option value="town">Kasabada Güvenli (Town → Takas → Dön)</option>
+                <option value="inplace">Yerinde Hızlı (Pot/Heal açık, HP ≥ %80)</option>
+              </select>
+            </div>
+            <div class="batch-row">
+              <span class="batch-label">Aktarım</span>
+              <input id="tradeCoins" type="number" min="0" step="10000" placeholder="Noah (ör: 100000)" style="width:150px">
+              <button class="btn btn-sm" type="button" data-coin-preset="50000">50K</button>
+              <button class="btn btn-sm" type="button" data-coin-preset="100000">100K</button>
+              <button class="btn btn-sm" type="button" data-coin-preset="250000">250K</button>
+              <button class="btn btn-sm" type="button" data-coin-preset="500000">500K</button>
+              <input id="tradeSlot" type="number" min="0" max="27" placeholder="Çanta Yuvası (0-27)" style="width:140px" title="Opsiyonel: Eşya aktarımı için gönderenin çanta yuvası">
+              <input id="tradeCount" type="number" min="1" placeholder="Adet" style="width:74px" title="Opsiyonel: Yığın eşya adedi (boş = tamamı)">
+              <button id="btnDoTrade" class="btn btn-sm btn-primary" type="button" data-busy>⚡ Aktar</button>
+            </div>
+            <div id="tradeHistoryBox" class="muted small" style="margin-top:2px"></div>
+          </div>
+        </div>
+
         <div class="card" style="padding:0">
           <div class="card-head" style="padding:14px 16px 0">
             <h2 id="membersHeading">Grup Üyeleri</h2>

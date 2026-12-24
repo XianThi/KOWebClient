@@ -68,5 +68,47 @@
     "y": 0.0,
     "z": 403.0,
     "zone": 21
+  },
+  {
+    "eventId": 0,
+    "id": 800006,
+    "name": "Ruber[Healing potion]",
+    "nation": 2,
+    "objectId": 0,
+    "ssid": 11510,
+    "tag": "ko_1298",
+    "type": 4,
+    "x": 1601.0,
+    "y": 0.0,
+    "z": 394.0,
+    "zone": 2
+  },
+  {
+    "eventId": 0,
+    "id": 800007,
+    "name": "Yasbal[Sundries]",
+    "nation": 2,
+    "objectId": 0,
+    "ssid": 12200,
+    "tag": "ko_1298",
+    "type": 1,
+    "x": 1649.0,
+    "y": 0.0,
+    "z": 404.0,
+    "zone": 2
+  },
+  {
+    "eventId": 0,
+    "id": 800008,
+    "name": "Inn hostess",
+    "nation": 2,
+    "objectId": 0,
+    "ssid": 12000,
+    "tag": "ko_1298",
+    "type": 3,
+    "x": 1701.0,
+    "y": 0.0,
+    "z": 344.0,
+    "zone": 2
   }
 ]

@@ -1,0 +1,10 @@
+{
+    "managerName": "Manager-01",
+    "webUrl": "ws://127.0.0.1:8080/ws/manager",
+    "webKey": "change-me",
+    "networkThreads": 2,
+    "statusIntervalMs": 1000,
+    "reconnectDelayMs": 3000,
+    "connectTimeoutMs": 10000,
+    "logLevel": "debug"
+}

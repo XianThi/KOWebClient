@@ -400,3 +400,14 @@
 .cp-map-view.blocking { cursor: crosshair; }
 .cp-map-bar .cp-btn.active { color: var(--gold-bright); }
 
+
+/* Envanter hızlı eşya işaretleme etiketleri (Sat / Çöp / Koru / Banka) */
+.cp-items .ko-slot { position: relative; }
+.cp-rule-tag { position: absolute; top: 1px; left: 1px; z-index: 3; pointer-events: none; padding: 0 3px;
+  font-size: 9px; font-weight: 700; line-height: 13px; border-radius: 2px; text-shadow: 0 1px 1px #000;
+  background: rgba(18, 22, 20, .86); border: 1px solid #6f5d34; color: #f2d27c; }
+.cp-rule-tag.cp-rule-sell { border-color: #d6a944; color: #ffd978; background: rgba(66, 48, 12, .9); }
+.cp-rule-tag.cp-rule-delete { border-color: #d9534f; color: #ff9c97; background: rgba(74, 18, 18, .92); }
+.cp-rule-tag.cp-rule-protect { border-color: #5cb85c; color: #9cf0a4; background: rgba(16, 56, 24, .9); }
+.cp-rule-tag.cp-rule-warehouse { border-color: #5bc0de; color: #9de2ff; background: rgba(14, 45, 66, .9); }
+.cp-menu-sep { border: 0; border-top: 1px solid #3d331c; margin: 3px 4px; }

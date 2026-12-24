@@ -365,6 +365,22 @@ void PlayerCharacter::OnCombatEvents(const WorldReply& reply)
 
 void PlayerCharacter::TickAssistant(int64_t now)
 {
+    // WIZ_DEAD kaçırıldıysa ya da ölü girildiyse HP == 0 iken ölü durumunu zorla senkronla
+    if (m_state.maxHp > 0 && m_state.hp <= 0 && !m_world.dead)
+    {
+        m_world.dead = true;
+        StopMoving(false, "HP 0 (öldü)");
+        m_gameClock.townDueAt = 0;
+        SetStatus("Öldü", "warn");
+        ++m_world.revision;
+        LOG_WARN("[{}] HP 0 tespit edildi (WIZ_DEAD eksik); ölü durumuna geçildi", GetName());
+    }
+    else if (m_world.dead && m_state.hp > 0)
+    {
+        m_world.dead = false;
+        SetStatus("Oyunda", "ok");
+        ++m_world.revision;
+    }
     if (!m_assistant.Working())
         return;
     TickGenie(now);

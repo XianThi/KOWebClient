@@ -107,6 +107,7 @@ void PlayerCharacter::RecvSocial(Packet& packet)
         const bool listed = !name.empty() && RequestPolicy::Listed(m_requests.trade.allowedNames, name);
         if (m_requests.trade.autoAccept && listed)
         {
+            StopMoving(true, "takas");
             ResetTrade("open");
             m_trade.otherId = event.actorId;
             m_trade.otherName = name;
@@ -126,6 +127,7 @@ void PlayerCharacter::RecvSocial(Packet& packet)
             m_trade.otherId = event.actorId;
             m_trade.otherName = name;
             m_trade.deadlineAt = now + 30000;
+            LOG_INFO("[{}] Gelen takas isteği: {} (id={})", GetName(), name.empty() ? "?" : name, event.actorId);
         }
         break;
     }
@@ -463,6 +465,8 @@ nlohmann::json PlayerCharacter::ActionTradeReply(const nlohmann::json& args)
     if (m_trade.phase != "incoming")
         throw std::runtime_error("Yanıt bekleyen takas isteği yok");
     const bool accept = args.value("accept", false);
+    if (accept)
+        StopMoving(true, "takas");
     SendGame(MakeTradeReplyPacket(accept));
     if (accept)
     {

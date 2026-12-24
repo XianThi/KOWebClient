@@ -31,14 +31,53 @@ function extractVerifyLink(messages) {
   return null;
 }
 
+// Gmail nokta/artı takma adlarını ve diğer sağlayıcıların +tag kısmını sadeleştirerek temel adresi çıkarır
+function canonicalBaseEmail(email) {
+  const raw = String(email || '').trim().toLowerCase();
+  const at = raw.indexOf('@');
+  if (at < 1) return raw;
+  let local = raw.slice(0, at);
+  const domain = raw.slice(at + 1);
+  const plus = local.indexOf('+');
+  if (plus >= 0) local = local.slice(0, plus);
+  if (domain === 'gmail.com' || domain === 'googlemail.com') local = local.replace(/\./g, '');
+  return `${local}@${domain}`;
+}
+
 class TempTfClient {
-  async createAddress({ proxy = null, timeoutMs = 15000 } = {}) {
-    const attempts = [
-      `${ACCOUNT_URL}?providers=gmail&dot=1&plus=0`,
+  constructor() {
+    this.recentBases = []; // son kullanılan temel adresler (aynı hesabın tekrar gelmesini önlemek için)
+  }
+
+  rememberBase(email) {
+    const base = canonicalBaseEmail(email);
+    if (!base) return;
+    if (!this.recentBases.includes(base)) this.recentBases.push(base);
+    if (this.recentBases.length > 100) this.recentBases.shift();
+  }
+
+  async createAddress({ proxy = null, timeoutMs = 15000, exclude = [] } = {}) {
+    const excludedBases = new Set([
+      ...this.recentBases,
+      ...(Array.isArray(exclude) ? exclude : [exclude]).filter(Boolean).map(canonicalBaseEmail),
+    ]);
+    // Outlook ve Hotmail havuzu Gmail'den çok daha geniştir; sağlayıcıları rastgele karıştırarak seç
+    const pool = [
+      `${ACCOUNT_URL}?providers=outlook&dot=1&plus=1`,
+      `${ACCOUNT_URL}?providers=hotmail&dot=1&plus=1`,
+      `${ACCOUNT_URL}?providers=outlook,hotmail&dot=1&plus=1`,
       `${ACCOUNT_URL}?providers=gmail,outlook,hotmail&dot=1&plus=1`,
     ];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    // Yedek olarak en sona klasik gmail+dot ekle
+    pool.push(`${ACCOUNT_URL}?providers=gmail&dot=1&plus=0`);
+
     let lastErr = '';
-    for (const url of attempts) {
+    let fallbackEmail = '';
+    for (const url of pool) {
       try {
         const res = await proxyFetch(url, {
           headers: { Referer: 'https://temp.tf/' },
@@ -51,11 +90,21 @@ class TempTfClient {
         }
         const data = res.json();
         if (typeof data?.email === 'string' && data.email.includes('@')) {
-          return data.email.trim().toLowerCase();
+          const email = data.email.trim().toLowerCase();
+          const base = canonicalBaseEmail(email);
+          if (!excludedBases.has(base)) {
+            this.rememberBase(email);
+            return email;
+          }
+          if (!fallbackEmail) fallbackEmail = email;
         }
       } catch (err) {
         lastErr = err.message;
       }
+    }
+    if (fallbackEmail) {
+      this.rememberBase(fallbackEmail);
+      return fallbackEmail;
     }
     throw new Error(`temp.tf üzerinden geçici e-posta alınamadı${lastErr ? ` (${lastErr})` : ''}`);
   }

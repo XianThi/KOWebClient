@@ -643,10 +643,41 @@ class RegistrationService {
     if (stillHasForm || errText) {
       s.phase = 'awaiting_captcha';
       s.error = errText || 'Kayıt kabul edilmedi (CAPTCHA hatalı veya hesap/e-posta kullanımda olabilir)';
+      this.pushLog(s, `Kayıt reddedildi: ${s.error}`);
+
+      // "Bir e-posta adresi ile en fazla 3 hesap açılabilir." vb. e-posta limit/kullanım hatasında
+      // kısa bir bekleme sonrası yeni temp.tf e-posta adresi al ve formu yenile
+      const isEmailLimit = /en fazla\s*\d+\s*hesap|e-posta.*(limit|kullan|kayıtlı|sınır)|email.*(limit|used|maximum)/i.test(s.error);
+      if (isEmailLimit) {
+        const oldEmail = s.email;
+        this.pushLog(s, `E-posta limiti doldu (${oldEmail}); 3 sn bekleyip yeni temp.tf adresi alınıyor...`);
+        await new Promise((r) => setTimeout(r, 3000));
+        try {
+          const mailProxy = await this.resolveProxy(s.mailProxyId);
+          let nextEmail = '';
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const candidate = await this.mail.createAddress({ proxy: mailProxy, exclude: [oldEmail] });
+            if (candidate && candidate.toLowerCase() !== String(oldEmail || '').toLowerCase()) {
+              nextEmail = candidate;
+              break;
+            }
+            if (attempt < 2) await new Promise((r) => setTimeout(r, 1500));
+          }
+          if (nextEmail) {
+            s.email = nextEmail;
+            this.pushLog(s, `Yeni temp.tf e-posta alındı: ${nextEmail} (yeni CAPTCHA ile tekrar gönderebilirsiniz)`);
+          } else {
+            this.pushLog(s, 'Yeni farklı temp.tf e-posta alınamadı; mevcut adres kaldı.');
+          }
+        } catch (mailErr) {
+          this.pushLog(s, `Yeni e-posta alınamadı: ${mailErr.message}`);
+        }
+      }
+
       const newCsrf = extractHidden(html, 'csrf');
       const newNonce = extractHidden(html, 'nonce');
-      // Yanıttan taze (farklı) nonce/csrf gelmediyse register.php'yi yeniden çekerek garanti taze token al
-      if (newCsrf && newNonce && newNonce !== usedNonce) {
+      // Yanıttan taze (farklı) nonce/csrf gelmediyse veya e-posta değiştiyse register.php'yi yeniden çekerek garanti taze token al
+      if (!isEmailLimit && newCsrf && newNonce && newNonce !== usedNonce) {
         s.csrf = newCsrf;
         s.nonce = newNonce;
       } else {
@@ -663,7 +694,6 @@ class RegistrationService {
       try {
         s.captchaDataUrl = await this.fetchCaptchaImage(s.cookie, regProxy, s.userAgent);
       } catch { /* yoksay */ }
-      this.pushLog(s, `Kayıt reddedildi: ${s.error}`);
       this.persist(s);
       return this.publicView(s);
     }
@@ -935,6 +965,7 @@ class RegistrationService {
 
       if (p.stage === 'InGame') {
         s.phase = 'done';
+        s.error = '';
         this.pushLog(s, `Karakter (${s.characterName}) oluşturuldu ve oyuna giriş yaptı!`);
         this.persist(s);
         continue;
@@ -943,57 +974,81 @@ class RegistrationService {
       const step = p.loginStep || '';
       const choices = p.choices || {};
 
+      if (step === 'Failed' || (p.stage === 'Offline' && p.loginError && !s.inGameSent.has('failedLogged'))) {
+        s.inGameSent.add('failedLogged');
+        s.phase = 'done';
+        s.error = `Oyun içi giriş/oluşturma başarısız: ${p.loginError || 'bağlantı koptu'}`;
+        this.pushLog(s, s.error);
+        this.persist(s);
+        continue;
+      }
+
+      const logStepErr = (label, resOrErr, sentKey) => {
+        const msg = resOrErr?.error || resOrErr?.message || String(resOrErr || '');
+        if (!msg) return;
+        s.error = `${label}: ${msg}`;
+        this.pushLog(s, `${label} hatası: ${msg}`);
+        if (sentKey) s.inGameSent.delete(sentKey);
+        this.persist(s);
+      };
+
       if (step === 'ServerSelect' && Array.isArray(choices.servers) && choices.servers.length > 0 && !s.inGameSent.has('server')) {
         s.inGameSent.add('server');
         const idx = choices.servers[0].index;
         this.pushLog(s, `Sunucu seçiliyor: ${choices.servers[0].server} / ${choices.servers[0].channel}`);
-        this.hub.sendCommand(managerName, 'player.selectServer', { name: p.name, index: idx }).catch(() => {});
+        this.hub.sendCommand(managerName, 'player.selectServer', { name: p.name, index: idx })
+          .then((res) => { if (res && res.ok === false) logStepErr('Sunucu seçimi', res, 'server'); })
+          .catch((err) => logStepErr('Sunucu seçimi', err, 'server'));
       } else if (step === 'NationSelect' && !choices.creation?.pending && !s.inGameSent.has('nation')) {
         s.inGameSent.add('nation');
         this.pushLog(s, `Irk seçiliyor: ${NATION_LABELS[s.nation]} (${s.nation})`);
-        this.hub.sendCommand(managerName, 'player.selectNation', { name: p.name, nation: s.nation }).catch(() => {});
+        this.hub.sendCommand(managerName, 'player.selectNation', { name: p.name, nation: s.nation })
+          .then((res) => { if (res && res.ok === false) logStepErr('Irk seçimi', res, 'nation'); })
+          .catch((err) => logStepErr('Irk seçimi', err, 'nation'));
       } else if ((step === 'CharacterChoose' || step === 'CharacterSelect') && !choices.creation?.pending) {
-        const existingChar = (choices.characters || []).find((c) => c.name);
+        const existingChar = (choices.characters || []).find((c) => c && c.name);
         if (existingChar && !s.inGameSent.has('selectChar')) {
           s.inGameSent.add('selectChar');
           this.pushLog(s, `Karakter seçiliyor: ${existingChar.name} (slot ${existingChar.slot})`);
-          this.hub.sendCommand(managerName, 'player.selectCharacter', { name: p.name, slot: existingChar.slot }).catch(() => {});
-        } else if (!existingChar && !s.inGameSent.has('createChar')) {
-          const actualNation = Number(choices.creation?.nation || s.nation);
-          const creationChoices = choices.creation?.choices || [];
-          const wantedClassId = JOB_META[s.job].classIds[actualNation] || JOB_META[s.job].classIds[s.nation];
-          // 1299'da geçerli olan ilk ırk/sınıf eşleşmesini seç (Karus Mage -> Race 3 Wrinkle Tuarek, El Morad -> Race 11/12/13)
-          const row = creationChoices.find((r) => Number(r.nation) === actualNation && Number(r.classId) === wantedClassId)
-            || creationChoices.find((r) => Number(r.nation) === actualNation);
-          if (row) {
-            s.inGameSent.add('createChar');
-            const attrs = Array.isArray(row.minimumAttributes) ? row.minimumAttributes.map(Number) : [60, 60, 60, 60, 60];
-            const bonus = Number(row.bonusPoints || 0);
-            const primaryIdx = JOB_META[s.job].primaryStatIdx;
-            if (bonus > 0 && attrs[primaryIdx] !== undefined) attrs[primaryIdx] += bonus;
-            const payload = {
-              slot: 0,
-              name: s.characterName,
-              race: Number(row.race),
-              classId: Number(row.classId),
-              face: Number(row.face?.min ?? 0),
-              hair: Number(row.hairStyle?.min ?? 0),
-              attributes: attrs,
-            };
-            this.pushLog(s, `Karakter oluşturuluyor: ${payload.name} (nation=${actualNation}, race=${payload.race}, class=${payload.classId})`);
-            this.hub.sendCommand(managerName, 'player.createCharacter', { name: p.name, character: payload })
-              .then((res) => {
-                if (res && res.ok === false) {
-                  s.error = res.error || 'Karakter oluşturulamadı';
-                  this.pushLog(s, `Karakter oluşturma hatası: ${s.error}`);
-                  this.persist(s);
-                }
-              })
-              .catch((err) => {
-                s.error = err.message || 'Karakter oluşturulamadı';
-                this.pushLog(s, `Karakter oluşturma hatası: ${s.error}`);
-                this.persist(s);
-              });
+          this.hub.sendCommand(managerName, 'player.selectCharacter', { name: p.name, slot: existingChar.slot })
+            .then((res) => { if (res && res.ok === false) logStepErr('Karakter seçimi', res, 'selectChar'); })
+            .catch((err) => logStepErr('Karakter seçimi', err, 'selectChar'));
+        } else if (!existingChar) {
+          // Önceki createCharacter sunucu tarafından reddedildiyse (ör. ad kullanımda) yeni adla 1 kez tekrar dene
+          const cRes = choices.creation?.result;
+          if (s.inGameSent.has('createChar') && cRes && cRes.operation === 'create' && cRes.success === false && !s.inGameSent.has('createCharRetried')) {
+            s.inGameSent.add('createCharRetried');
+            s.inGameSent.delete('createChar');
+            s.characterName = randomAccountName();
+            this.pushLog(s, `Karakter oluşturma reddedildi (${cRes.message || cRes.status}); yeni adla tekrar deneniyor: ${s.characterName}`);
+            this.persist(s);
+          }
+          if (!s.inGameSent.has('createChar')) {
+            const actualNation = Number(choices.creation?.nation || s.nation);
+            const creationChoices = choices.creation?.choices || [];
+            const wantedClassId = JOB_META[s.job].classIds[actualNation] || JOB_META[s.job].classIds[s.nation];
+            const row = creationChoices.find((r) => Number(r.nation) === actualNation && Number(r.classId) === wantedClassId)
+              || creationChoices.find((r) => Number(r.nation) === actualNation);
+            if (row) {
+              s.inGameSent.add('createChar');
+              const attrs = Array.isArray(row.minimumAttributes) ? row.minimumAttributes.map(Number) : [60, 60, 60, 60, 60];
+              const bonus = Number(row.bonusPoints || 0);
+              const primaryIdx = JOB_META[s.job].primaryStatIdx;
+              if (bonus > 0 && attrs[primaryIdx] !== undefined) attrs[primaryIdx] += bonus;
+              const payload = {
+                slot: 0,
+                name: s.characterName,
+                race: Number(row.race),
+                classId: Number(row.classId),
+                face: Number(row.face?.min ?? 0),
+                hair: Number(row.hairStyle?.min ?? 0),
+                attributes: attrs,
+              };
+              this.pushLog(s, `Karakter oluşturuluyor: ${payload.name} (nation=${actualNation}, race=${payload.race}, class=${payload.classId})`);
+              this.hub.sendCommand(managerName, 'player.createCharacter', { name: p.name, character: payload })
+                .then((res) => { if (res && res.ok === false) logStepErr('Karakter oluşturma', res, 'createChar'); })
+                .catch((err) => logStepErr('Karakter oluşturma', err, 'createChar'));
+            }
           }
         }
       }

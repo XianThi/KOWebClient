@@ -564,6 +564,7 @@
     $('tripStatus').textContent = sv.active ? `Hizmet: ${sv.status} (${(sv.legs || []).join(', ')})` : sv.attention ? `Hizmet: ${sv.status}` : '';
     renderBuffs(w.buffs || []);
     renderParty(w.party || [], w.partyInvite, w.partyNotice);
+    renderTrade(w.trade);
     const profile = activeProfile();
     const ko1298 = isKo1298();
     document.querySelector('#itemTabs [data-tab="vip"]')?.toggleAttribute('hidden', ko1298);
@@ -764,6 +765,39 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
     if (invite) {
       box.innerHTML = `<span>${escapeHtml(invite.name)} partiye davet ediyor</span>
         <button class="cp-btn primary" data-party="1">Kabul</button><button class="cp-btn" data-party="0">Reddet</button>`;
+    }
+  }
+
+  function renderTrade(tr) {
+    const box = $('tradeBox');
+    if (!box) return;
+    const ph = tr?.phase || 'idle';
+    if (!tr || ph === 'idle' || ph === 'done' || ph === 'cancelled' || ph === 'failed') {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const who = escapeHtml(tr.otherName || (tr.otherId ? `#${tr.otherId}` : 'Oyuncu'));
+    if (ph === 'incoming') {
+      box.innerHTML = `<span><strong>${who}</strong> takas isteği gönderdi</span>
+        <button class="cp-btn primary" data-trade-act="accept">Kabul</button>
+        <button class="cp-btn" data-trade-act="decline">Reddet</button>`;
+    } else if (ph === 'waiting_agree') {
+      box.innerHTML = `<span><strong>${who}</strong> takas yanıtı bekleniyor…</span>
+        <button class="cp-btn" data-trade-act="cancel">İptal</button>`;
+    } else if (ph === 'open' || ph === 'decided') {
+      const otherParts = [];
+      if (tr.otherCoins > 0) otherParts.push(`${formatNumber(tr.otherCoins)} Noah`);
+      for (const o of tr.otherOffers || []) otherParts.push(`#${o.itemId}${o.count > 1 ? ` ×${o.count}` : ''}`);
+      const status = tr.myDecided ? 'Onayladınız, karşı taraf bekleniyor…' : (tr.otherDecided ? 'Karşı taraf onayladı ✓' : 'Açık');
+      box.innerHTML = `<div style="display:flex;flex-direction:column;gap:4px;width:100%">
+        <div><strong>Takas: ${who}</strong> <span class="muted small">(${status})</span></div>
+        <div class="muted small">Karşı taraf: ${otherParts.length ? escapeHtml(otherParts.join(', ')) : 'henüz bir şey koymadı'}</div>
+        <div class="cp-row" style="gap:6px">
+          <button class="cp-btn primary" data-trade-act="decide" ${tr.myDecided ? 'disabled' : ''}>Onayla (OK)</button>
+          <button class="cp-btn" data-trade-act="cancel">İptal</button>
+        </div>
+      </div>`;
     }
   }
 
@@ -1096,10 +1130,56 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
 
   // ------------------------------------------------------------ Ayarlar
 
+  const RULE_BADGE = { sell: "Sat", delete: "Çöp", protect: "Koru", warehouse: "Banka" };
+  const RULE_LABELS = { sell: "Satılacak (NPC)", delete: "Çöpe at (Sil)", protect: "Satıştan koru", warehouse: "Bankaya bırak", keep: "Envanterde tut" };
+  state.itemRuleSet = null;
+  state.itemRulesMap = new Map();
+  state.itemNamesMap = new Map();
+  state.ruleFilterTab = "all";
+
+  function adoptItemRuleSet(set) {
+    state.itemRuleSet = set || null;
+    state.itemRulesMap = new Map();
+    for (const r of set?.rules || []) state.itemRulesMap.set(Number(r.itemId), r);
+  }
+
+  async function loadItemRules() {
+    try {
+      const data = await api("GET", `/api/item-rules/live?manager=${encodeURIComponent(managerName)}&player=${encodeURIComponent(playerName)}`);
+      adoptItemRuleSet(data.set);
+      renderItems();
+      if (state.setTab === "loot") renderSettings();
+    } catch { /* karakter oyunda olmayabilir */ }
+  }
+
+  async function setQuickItemRule(itemId, ruleOrNull, itemName = "") {
+    itemId = Number(itemId);
+    if (!itemId) return;
+    if (itemName) state.itemNamesMap.set(itemId, itemName);
+    try {
+      if (!state.itemRuleSet) {
+        const created = await api("POST", "/api/item-rules/sets", { manager: managerName, player: playerName });
+        adoptItemRuleSet(created);
+      }
+      const url = `/api/item-rules/sets/${encodeURIComponent(state.itemRuleSet.id)}/items/${itemId}`;
+      const updated = ruleOrNull
+        ? await api("PUT", url, { pickup: !!ruleOrNull.pickup, disposition: ruleOrNull.disposition })
+        : await api("DELETE", url);
+      adoptItemRuleSet(updated);
+      renderItems();
+      if (state.setTab === "loot") renderSettings();
+      const label = ruleOrNull ? (RULE_LABELS[ruleOrNull.disposition] || ruleOrNull.disposition) : "İşaret kaldırıldı";
+      toast(`${itemName || ("#" + itemId)}: ${label}`);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
   async function loadSettings() {
     try {
       const data = await api('GET', `/api/automation?manager=${encodeURIComponent(managerName)}&player=${encodeURIComponent(playerName)}`);
       state.settings = data.settings;
+      loadItemRules();
       state.dirty = false;
       state.dirtySections.clear();
       renderSettings();
@@ -1550,6 +1630,34 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
             ${check('loot.pickupAll', 'Hiçbir kurala uymayanları da topla')}${num('loot.radius', 'Yarıçap (m)', 3, 100)}
             ${check('loot.farmAreaOnly', 'Yalnız farm alanındaki kutular (asistan çalışırken)')}</div>
           </fieldset>
+          <fieldset><legend>İşaretli Eşyalar (Satılacaklar / Çöpe Atılacaklar / Korunanlar)</legend>
+            ${(() => {
+              const allRules = [...(state.itemRuleSet?.rules || [])];
+              const tab = state.ruleFilterTab || "all";
+              const counts = { all: allRules.length, sell: 0, delete: 0, protect: 0, warehouse: 0 };
+              for (const r of allRules) if (r.disposition in counts) counts[r.disposition]++;
+              const shown = tab === "all" ? allRules : allRules.filter((r) => r.disposition === tab);
+              const tabsHtml = [["all", "Hepsi"], ["sell", "Satılacak"], ["delete", "Çöpe at"], ["protect", "Korunan"], ["warehouse", "Banka"]]
+                .map(([k, lbl]) => `<button type="button" class="cp-btn cp-mini${tab === k ? " primary" : ""}" data-rule-tab="${k}">${lbl} (${counts[k] || 0})</button>`).join(" ");
+              const rowsHtml = shown.length ? `<table class="cp-list" style="margin-top:6px"><tr><td>Eşya</td><td>Topla</td><td>İşlem</td><td></td></tr>`
+                + shown.map((r) => {
+                  const id = Number(r.itemId);
+                  const name = state.itemNamesMap.get(id) || `#${id}`;
+                  return `<tr><td style="display:flex;align-items:center;gap:6px">${KO.icons.item(id, { size: "xs" })}<span>${escapeHtml(name)} <span class="muted small">#${id}</span></span></td>
+                    <td><input type="checkbox" data-qrule-pickup="${id}" ${r.pickup ? "checked" : ""}></td>
+                    <td><select data-qrule-disp="${id}">${Object.entries(RULE_LABELS).map(([v, t]) => `<option value="${v}" ${r.disposition === v ? "selected" : ""}>${escapeHtml(t)}</option>`).join("")}</select></td>
+                    <td><button type="button" class="cp-btn cp-mini" data-qrule-del="${id}" title="Listeden çıkar">×</button></td></tr>`;
+                }).join("") + `</table>`
+                : `<div class="muted small" style="margin-top:6px">Bu kategoride işaretli eşya yok. Envanterde bir eşyaya tıklayıp tek tıkla <strong>Satılacak</strong> veya <strong>Çöpe atılacak</strong> olarak işaretleyebilirsin.</div>`;
+              return `<div class="cp-actions" style="gap:4px;flex-wrap:wrap">${tabsHtml}</div>${rowsHtml}
+                <div class="cp-row" style="margin-top:8px;gap:6px">
+                  <input type="number" id="qRuleAddId" placeholder="Eşya ID (ör: 120110000)" style="width:170px">
+                  <select id="qRuleAddDisp"><option value="sell">Satılacak (NPC)</option><option value="delete">Çöpe at (Sil)</option><option value="protect">Satıştan koru</option><option value="warehouse">Bankaya bırak</option></select>
+                  <button type="button" class="cp-btn" data-qrule-add="1">+ Listeye Ekle</button>
+                </div>
+                <div class="muted small" style="margin-top:4px">Karakter bazlı kaydedilir ve Manager'a anında uygulanır (Kaydet'e basmana gerek yok).</div>`;
+            })()}
+          </fieldset>
           <fieldset><legend>Parti ve Re-Loot</legend>
             <div class="cp-grid">${check('loot.partySync', 'Parti loot senkronu')}${check('loot.reLoot', 'Re-Loot eşiği')}
             ${num('loot.reLootThreshold', 'Toplanamayan kutu bundan fazlaysa', 1, 1000)}</div>
@@ -1762,6 +1870,16 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
   // ------------------------------------------------------------ Olaylar
 
   $('setBody').addEventListener('change', (e) => {
+    const elQ = e.target;
+    if (elQ.dataset?.qrulePickup || elQ.dataset?.qruleDisp) {
+      const id = Number(elQ.dataset.qrulePickup || elQ.dataset.qruleDisp);
+      const cur = state.itemRulesMap.get(id) || { pickup: true, disposition: "sell" };
+      const next = elQ.dataset.qrulePickup
+        ? { pickup: elQ.checked, disposition: cur.disposition }
+        : { pickup: cur.pickup, disposition: elQ.value };
+      setQuickItemRule(id, next, state.itemNamesMap.get(id) || "");
+      return;
+    }
     const el = e.target;
     if (el.dataset.upgField) {
       state.upgradeForm = state.upgradeForm || { npcId: 0, repeat: 1, itemSlots: '', materialSlots: '', isAccessory: false };
@@ -2029,6 +2147,24 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
       if (await action('services.run', { service: run.dataset.run })) toast('Hizmet başladı');
       return;
     }
+    const ruleTab = e.target.closest('[data-rule-tab]');
+    if (ruleTab) {
+      state.ruleFilterTab = ruleTab.dataset.ruleTab;
+      renderSettings();
+      return;
+    }
+    const ruleDel = e.target.closest('[data-qrule-del]');
+    if (ruleDel) {
+      await setQuickItemRule(Number(ruleDel.dataset.qruleDel), null);
+      return;
+    }
+    if (e.target.closest('[data-qrule-add]')) {
+      const id = Number($('qRuleAddId')?.value || 0);
+      const disp = $('qRuleAddDisp')?.value || 'sell';
+      if (!id) return toast('Geçerli bir eşya ID girin', true);
+      await setQuickItemRule(id, { pickup: disp !== 'delete', disposition: disp });
+      return;
+    }
     if (e.target.id === 'btnFilterAdd') {
       state.settings.loot.filters = [...(state.settings.loot.filters || []), { name: '', enabled: true, pickup: true, disposition: 'keep', minUpgrade: 0, minPrice: 0, nameContains: '', itemIds: [], rarities: [] }];
       markDirty('loot');
@@ -2176,6 +2312,15 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
     const b = e.target.closest('[data-party]');
     if (b) action('party.reply', { accept: b.dataset.party === '1' });
   });
+  $('tradeBox')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-trade-act]');
+    if (!b) return;
+    const act = b.dataset.tradeAct;
+    if (act === 'accept') action('trade.reply', { accept: true });
+    else if (act === 'decline') action('trade.reply', { accept: false });
+    else if (act === 'decide') action('trade.decide', {});
+    else if (act === 'cancel') action('trade.cancel', {});
+  });
 
   $('btnMove').addEventListener('click', async () => {
     if (await trainingMoveOk()) action('move.to', { x: Number($('mX').value), z: Number($('mZ').value) });
@@ -2278,7 +2423,19 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
     [...win.querySelectorAll('.ko-slot')].filter((el) => !el.classList.contains('disabled')).forEach((el, i) => {
       el.dataset.store = store;
       el.dataset.index = i;
-      if (itemAt(store, i) && !el.classList.contains('ghost')) el.draggable = true;
+      const it = itemAt(store, i);
+      if (it && it.id && it.name) state.itemNamesMap.set(Number(it.id), it.name);
+      if (it && !el.classList.contains('ghost')) el.draggable = true;
+      if (store === 'inventory' && it && it.id) {
+        const rule = state.itemRulesMap.get(Number(it.id));
+        const tag = rule && RULE_BADGE[rule.disposition];
+        if (tag) {
+          const badge = document.createElement('span');
+          badge.className = `cp-rule-tag cp-rule-${rule.disposition}`;
+          badge.textContent = tag;
+          el.appendChild(badge);
+        }
+      }
     });
   }
 
@@ -2421,6 +2578,17 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
       entries.push(['Sil', async () => {
         if (await KO.confirm(`${item.name} silinsin mi?`, { title: 'Eşya sil', confirmText: 'Sil', danger: true })) action('item.delete', { slot: index });
       }]);
+      const curRule = state.itemRulesMap.get(Number(item.id));
+      const curDisp = curRule?.disposition || '';
+      entries.push(null);
+      entries.push([curDisp === 'sell' ? '✓ Satılacak (işareti kaldır)' : '💰 Satılacak olarak işaretle', () =>
+        setQuickItemRule(item.id, curDisp === 'sell' ? null : { pickup: true, disposition: 'sell' }, item.name)]);
+      entries.push([curDisp === 'delete' ? '✓ Çöpe atılacak (işareti kaldır)' : '🗑️ Çöpe atılacak olarak işaretle', () =>
+        setQuickItemRule(item.id, curDisp === 'delete' ? null : { pickup: false, disposition: 'delete' }, item.name)]);
+      entries.push([curDisp === 'protect' ? '✓ Korunan (işareti kaldır)' : '🛡️ Satıştan koru', () =>
+        setQuickItemRule(item.id, curDisp === 'protect' ? null : { pickup: true, disposition: 'protect' }, item.name)]);
+      entries.push([curDisp === 'warehouse' ? '✓ Bankaya bırak (işareti kaldır)' : '🏦 Bankaya bırak', () =>
+        setQuickItemRule(item.id, curDisp === 'warehouse' ? null : { pickup: true, disposition: 'warehouse' }, item.name)]);
     } else if (store === 'equipment') {
       entries.push(['Çıkar', () => {
         const free = Array.from({ length: 28 }, (_, i) => i).find((i) => !itemAt('inventory', i));
@@ -2443,7 +2611,7 @@ Bulunduğunuz bölgenin doğuş noktasında yeniden doğmak ister misiniz?`,
     const menu = document.createElement('div');
     menu.className = 'cp-menu';
     menu.innerHTML = `<div class="cp-menu-title">${escapeHtml(title)}</div>
-      ${entries.map(([label], i) => `<button type="button" data-i="${i}">${escapeHtml(label)}</button>`).join('')}`;
+      ${entries.map((e, i) => e ? `<button type="button" data-i="${i}">${escapeHtml(e[0])}</button>` : '<hr class="cp-menu-sep">').join('')}`;
     menu.style.left = `${Math.min(x, window.innerWidth - 200)}px`;
     menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - 50 - entries.length * 30))}px`;
     menu.addEventListener('click', (e) => {

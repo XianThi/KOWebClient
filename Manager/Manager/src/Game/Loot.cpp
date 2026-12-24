@@ -205,7 +205,7 @@ bool LootTracker::Apply(Packet& packet, const WorldState& world, CharacterState&
             else if (auto user = world.users.find(b.actorId); user != world.users.end())
                 b.pos = user->second.pos;
             else
-                b.pos = world.pos;
+                return true; // Aktör konumu bilinmiyorsa world.pos uydurulmaz (uzaktan 0x24 / OPEN_TOO_FAR ban koruması)
             b.seenAt = now;
             if (m_bundles.size() >= 256)
                 m_bundles.erase(m_bundles.begin());

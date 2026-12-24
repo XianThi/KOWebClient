@@ -334,7 +334,17 @@ void PlayerCharacter::RecvWorld(Packet& packet)
         EnsureNavigation();
     }
     else if (reply.relocated)
+    {
         StopMoving(false, "sunucu konumu değiştirdi");
+        // Town / TP / Warp sonrası eski kutulara yürümeyi ve uzaktan 0x24/0x26 atmayı engelle
+        if (m_lootRun.bundle && m_peerLoot.release)
+            m_peerLoot.release(m_world.zone, m_lootRun.bundle, m_world.selfId);
+        m_loot.Clear();
+        m_lootRun.bundle = 0;
+        m_lootRun.waiting = false;
+        m_lootRun.walkBundle = 0;
+        m_lootRun.status.clear();
+    }
     if (reply.heightPending && m_nav.mesh)
         if (auto ground = m_nav.mesh->HighestSurface(m_world.pos.x, m_world.pos.z))
             m_world.pos.y = ground->y;

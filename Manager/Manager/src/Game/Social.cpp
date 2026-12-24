@@ -70,7 +70,23 @@ RequestPolicy RequestPolicy::FromJson(const nlohmann::json& j)
 
 bool RequestPolicy::Listed(const std::vector<std::string>& names, const std::string& name)
 {
-    return std::find(names.begin(), names.end(), name) != names.end();
+    auto norm = [](const std::string& v) {
+        size_t a = 0, b = v.size();
+        while (a < b && std::isspace(static_cast<unsigned char>(v[a]))) ++a;
+        while (b > a && std::isspace(static_cast<unsigned char>(v[b - 1]))) --b;
+        std::string out;
+        out.reserve(b - a);
+        for (size_t i = a; i < b; ++i)
+            out.push_back(char(std::tolower(static_cast<unsigned char>(v[i]))));
+        return out;
+    };
+    const std::string target = norm(name);
+    if (target.empty())
+        return false;
+    for (const auto& n : names)
+        if (norm(n) == target)
+            return true;
+    return false;
 }
 
 ChatSettings ChatSettings::FromJson(const nlohmann::json& j)

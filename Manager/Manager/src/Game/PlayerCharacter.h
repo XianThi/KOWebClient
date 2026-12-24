@@ -734,6 +734,7 @@ private:
         int64_t settledAt = 0;    // Town onayı / sohbet sonrası bekleme başlangıcı
         int64_t bankDirectAt = 0; // banka adımı: Inn menüsü gelmezse depo doğrudan istenir
     } m_trip;
+    std::unordered_set<uint32> m_unsellableItems; // Dükkanın reddettiği satılamaz eşya kimlikleri (oturum boyunca tekrar denenmez)
     // Satılacak mı: kural "sell" ya da (tümünü sat açıkken) korunmayan, satılabilir, ikmal listesinde olmayan eşya
     bool SellCandidate(const ItemSlot& item) const;
 

@@ -782,7 +782,7 @@ AssistantIntent Assistant::Decide(const AssistantContext& c)
     const bool bot = m_running;              // Bot başlatıldı (saldırı)
 
     // 1) Ölüm
-    if (c.world.dead)
+    if (c.world.dead || (c.self.maxHp > 0 && c.self.hp <= 0))
     {
         if (!m_deadSince)
             m_deadSince = c.now;

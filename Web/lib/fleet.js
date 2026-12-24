@@ -14,6 +14,14 @@ const DEFAULT_POLICY = {
   autoRejoinOnRestart: true,
   recoveryTimeoutSec: 60,
   staggerMs: 500,
+  autoNoah: {
+    enabled: false,
+    mode: 'town',
+    minGold: 50000,
+    targetGold: 200000,
+    donorReserve: 350000,
+    cooldownSec: 90,
+  },
 };
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -21,6 +29,10 @@ const memberKey = (manager, player) => `${String(manager || '').trim()}\n${Strin
 
 function cleanPolicy(raw) {
   const p = raw && typeof raw === 'object' ? raw : {};
+  const an = p.autoNoah && typeof p.autoNoah === 'object' ? p.autoNoah : {};
+  const minGold = Math.max(0, Math.round(Number(an.minGold ?? DEFAULT_POLICY.autoNoah.minGold)));
+  const targetGold = Math.max(minGold + 1000, Math.round(Number(an.targetGold ?? DEFAULT_POLICY.autoNoah.targetGold)));
+  const donorReserve = Math.max(0, Math.round(Number(an.donorReserve ?? DEFAULT_POLICY.autoNoah.donorReserve)));
   return {
     follow: p.follow !== undefined ? !!p.follow : DEFAULT_POLICY.follow,
     followDistance: Math.max(1, Math.min(30, Number(p.followDistance) || DEFAULT_POLICY.followDistance)),
@@ -29,6 +41,14 @@ function cleanPolicy(raw) {
     autoRejoinOnRestart: p.autoRejoinOnRestart !== undefined ? !!p.autoRejoinOnRestart : DEFAULT_POLICY.autoRejoinOnRestart,
     recoveryTimeoutSec: Math.max(5, Math.min(600, Math.round(Number(p.recoveryTimeoutSec) || DEFAULT_POLICY.recoveryTimeoutSec))),
     staggerMs: Math.max(0, Math.min(10000, Math.round(Number(p.staggerMs ?? DEFAULT_POLICY.staggerMs)))),
+    autoNoah: {
+      enabled: !!an.enabled,
+      mode: an.mode === 'inplace' ? 'inplace' : 'town',
+      minGold,
+      targetGold,
+      donorReserve,
+      cooldownSec: Math.max(15, Math.min(3600, Math.round(Number(an.cooldownSec ?? DEFAULT_POLICY.autoNoah.cooldownSec)))),
+    },
   };
 }
 
